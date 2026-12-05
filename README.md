@@ -74,12 +74,15 @@ The API key is stored on the server in `data/data.json`; saved keys are not retu
 
 Example configuration files are provided in [`conf/`](conf/): Apache, Nginx, systemd system service, and systemd user service. Adapt them to your environment. Installing and managing Node.js, npm, the operating system, web server, and network is the operator's responsibility.
 
+HTTP Host validation, the `X-PT-Done: 1` header requirement for mutating APIs, and security response headers are built in. They do not replace authentication. Anyone who can access the settings interface and settings mutation APIs must be trusted as an administrator. Operators may restrict destinations with `REDMINE_ALLOWED_URLS` in `.env`. See the [security deployment guide](docs/SECURITY.md).
+
 ## Documentation
 
 | Document | English | Japanese |
 |---|---|---|
 | Installation | [INSTALL.md](docs/INSTALL.md) | [INSTALL.ja.md](docs/INSTALL.ja.md) |
 | Adapter development | [ADAPTER.md](docs/ADAPTER.md) | [ADAPTER.ja.md](docs/ADAPTER.ja.md) |
+| Security deployment | [SECURITY.md](docs/SECURITY.md) | [SECURITY.ja.md](docs/SECURITY.ja.md) |
 | Automated tests | [Test guide](test/README.md) | [テストガイド](test/README.ja.md) |
 
 ## Development and testing
@@ -96,9 +99,9 @@ npm run test:unit
 npm run test:integration
 ```
 
-The test suite contains 47 cases (18 unit and 29 integration). It uses Node.js's built-in test runner, synthetic image fixtures, and a local mock Redmine server. No real Redmine instance, personal photos, API key, or additional test library is needed. Expected error messages in the failure-path tests are normal.
+The test suite contains 60 cases (25 unit and 35 integration). It uses Node.js's built-in test runner, synthetic image fixtures, and a local mock Redmine server. No real Redmine instance, personal photos, API key, or additional test library is needed. Expected error messages in the failure-path tests are normal.
 
-During pre-release verification, all 47 tests passed on Windows (including a clean checkout) and AlmaLinux 9. Live JPEG submissions from both a PC and a smartphone were also verified against Redmine 7.0. Mock tests cover the other supported upload formats, but do not establish compatibility with every browser or Redmine installation.
+During v1.0.0 pre-release verification, all 47 tests passed on Windows (including a clean checkout) and AlmaLinux 9. Live JPEG submissions from both a PC and a smartphone were also verified against Redmine 7.0. Mock tests cover the other supported upload formats, but do not establish compatibility with every browser or Redmine installation.
 
 ## Contributing
 

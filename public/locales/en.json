@@ -84,13 +84,14 @@
     "no_projects": "No accessible projects.",
     "key_saved": "A key is saved. Leave blank to keep it.",
     "key_required": "Enter your Redmine API key.",
-    "invalid_max_size": "Enter a valid maximum attachment size.",
+    "invalid_max_size": "Enter a maximum attachment size greater than 0 and no more than 1024 MB.",
     "invalid_url": "Invalid Redmine URL",
     "key_for_new_url": "Enter an API key when changing the destination",
     "select_project_tracker": "Select a project and tracker",
-    "invalid_prefix": "Invalid title prefix",
+    "invalid_prefix": "Enter a title prefix of at most 239 characters without control characters.",
     "invalid_tracker": "The selected tracker is unavailable",
     "settings_failed": "Settings operation failed. Check the Redmine URL, API key and permissions.",
     "exposure_seconds": "{value} s",
-    "settings_icon": "⚙ Settings"
+    "settings_icon": "⚙ Settings",
+    "forbidden": "Request forbidden. Check the server access policy."
 }

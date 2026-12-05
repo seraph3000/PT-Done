@@ -213,7 +213,7 @@ async function submitPhoto() {
         if (ui.category.value) formData.append('category_id', ui.category.value);
         formData.append('locale', locale);
         let response;
-        try { response = await fetch('./api/upload', { method: 'POST', body: formData }); }
+        try { response = await fetch('./api/upload', { method: 'POST', headers: { 'X-PT-Done': '1' }, body: formData }); }
         catch { return showMessage(t('network_error'), 'error'); }
         const result = await response.json().catch(() => null);
         if (!response.ok || !result?.success) {

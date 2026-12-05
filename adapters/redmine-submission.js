@@ -23,6 +23,16 @@ function normalizeUrl(value) {
     return url.href.replace(/\/+$/, '');
 }
 
+// Optional operator-controlled allowlist. Exact normalized base URLs, no wildcards.
+function allowedUrl(value) {
+    const url = normalizeUrl(value);
+    const policy = process.env.REDMINE_ALLOWED_URLS;
+    if (policy !== undefined && !policy.split(',').filter(v => v.trim()).map(normalizeUrl).includes(url)) {
+        throw invalid('Redmine URL is not permitted by server policy', 'forbidden');
+    }
+    return url;
+}
+
 // 共通投稿インターフェースと既存のRedmine RESTクライアントを接続する。
 // 保存形式とRESTクライアントの既存インターフェースは維持する。
 class RedmineSubmissionAdapter {
@@ -40,7 +50,7 @@ class RedmineSubmissionAdapter {
 
     connection(input = {}) {
         const saved = this.config;
-        const url = normalizeUrl(input.url ?? saved.url);
+        const url = allowedUrl(input.url ?? saved.url);
         const key = typeof input.api_key === 'string' ? input.api_key.trim() : '';
         if (!key && (!saved.url || url !== normalizeUrl(saved.url))) {
             throw invalid('接続先を変更する場合はAPIキーを入力してください', 'key_for_new_url');
@@ -52,7 +62,8 @@ class RedmineSubmissionAdapter {
 
     isConfigured() {
         const { url, api_key, project_id, tracker_id } = this.config;
-        return Boolean(url && api_key && project_id && tracker_id);
+        if (!(url && api_key && project_id && tracker_id)) return false;
+        try { allowedUrl(url); return true; } catch { return false; }
     }
 
     getCategories() {
@@ -107,7 +118,7 @@ class RedmineSubmissionAdapter {
     // files: [{ path, filename, contentType }], categoryId: 選択済みIDまたはnull
     // 共通処理からRedmineのuploads・issueオブジェクトを隠蔽する。
     async submit({ files, subject, description, categoryId = null }) {
-        const client = new this.Client(this.config);
+        const client = new this.Client({ ...this.config, url: allowedUrl(this.config.url) });
         const uploads = [];
         for (const file of files) {
             uploads.push(await client.uploadFile(file.path, file.filename, file.contentType));

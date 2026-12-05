@@ -2,6 +2,7 @@ const express = require('express');
 const { createAdapter, publicSettings } = require('../adapters');
 const { loadSettings, saveSettings } = require('../core/settings');
 
+const { validPrefix, uploadBytes } = require('../core/limits');
 const router = express.Router();
 
 router.use((req, res, next) => {
@@ -60,13 +61,13 @@ router.put('/', async (req, res) => {
         const input = req.body || {};
         const name = input.adapter ?? settings.adapter;
         const adapter = createAdapter(settings, name);
-        const maxSize = Number(input.upload?.max_file_size_mb ?? settings.upload.max_file_size_mb);
-        const maxBytes = Math.floor(maxSize * 1024 * 1024);
+        const sizeInput = input.upload?.max_file_size_mb ?? settings.upload.max_file_size_mb;
+        const maxSize = Number(sizeInput);
         const prefix = input.common?.prefix ?? settings.common.prefix;
-        if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0 || !Number.isFinite(maxSize)) {
+        if (uploadBytes(sizeInput) === null) {
             throw invalid('添付容量の設定が正しくありません', 'invalid_max_size');
         }
-        if (typeof prefix !== 'string') {
+        if (!validPrefix(prefix)) {
             throw invalid('タイトルプレフィックスが正しくありません', 'invalid_prefix');
         }
 

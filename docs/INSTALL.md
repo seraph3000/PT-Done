@@ -161,12 +161,16 @@ chmod 700 data tmp
 
 ## 4. Startup configuration and initial checks
 
-Create `.env` in the application directory if necessary (the following listening settings are also the defaults when omitted). Assign different ports if running multiple instances on the same server.
+Create `.env` in the application directory if necessary (the following listening settings are also the defaults when omitted). Use separate installation directories (including tmp/) and ports for multiple instances on the same server.
 
 ```dotenv
 HOST=127.0.0.1
 PORT=14780
+# ALLOWED_HOSTS=photos.example.net
+# REDMINE_ALLOWED_URLS=https://redmine.example.net/redmine
 ```
+
+Allowed Host values default to the loopback addresses and the listening port. If your proxy preserves the public Host, add the exact forwarded Host (including the port when present) to `ALLOWED_HOSTS`. To pin the destination, set `REDMINE_ALLOWED_URLS` to the Redmine base URL. See [SECURITY.md](SECURITY.md).
 
 Register the API key through the browser settings page, not in `.env`. It is stored in `data/data.json`. When migrating existing settings, copy `data.json` securely and set the correct ownership and permissions. Do not publish or commit `data/`, `tmp/`, `.env`, or `node_modules/`.
 
@@ -300,6 +304,8 @@ If the latter command is denied, ask the administrator. Enabling a user service 
 
 ## 6. Web server integration (optional; administrator tasks)
 
+Only trusted administrators should have access to the settings page and configuration/connection APIs. IP restrictions alone cannot distinguish users on the same LAN/VPN; authentication over HTTPS is recommended.
+
 Keep Node.js bound to localhost and accept browser traffic through an HTTPS reverse proxy. PT-Done does not implement its own login authentication. Protect the submission page, settings page, and every API with the same access control. Unprivileged users must request the following configuration from an administrator or use an existing HTTPS application facility supplied by their host.
 
 ### Apache 2.4
@@ -311,6 +317,7 @@ RedirectMatch 302 ^/post$ /post/
 ProxyPass /post/ http://127.0.0.1:14780/ connectiontimeout=5 timeout=180
 ProxyPassReverse /post/ http://127.0.0.1:14780/
 <Location "/post/">
+    ProxyPreserveHost Off
     AuthType Basic
     AuthName "PT-Done"
     AuthUserFile /etc/httpd/pt-done.htpasswd
@@ -332,6 +339,7 @@ location /post/ {
     auth_basic_user_file /etc/nginx/pt-done.htpasswd;
     client_max_body_size 60m;
     proxy_pass http://127.0.0.1:14780/;
+    proxy_set_header Host $proxy_host;
     proxy_http_version 1.1;
     proxy_read_timeout 180s;
     proxy_send_timeout 180s;
@@ -349,6 +357,8 @@ Open `http://127.0.0.1:14780/` for local testing, or `https://<your-host>/post/`
 3. On the submission page, select a category if available, capture or select a photo, review Exif information, and submit.
 4. Verify the created issue, description, category, and attachment. Confirm that the settings remain after restarting PT-Done.
 
+The title prefix is limited to 239 UTF-16 code units with no control or format characters. The attachment setting is capped at 1024 MiB; correct any out-of-range legacy values in the settings page.
+
 The application's capacity setting is labeled MB, but the implementation uses 1 MB = 1,048,576 bytes. Leave extra room in proxy request limits for multipart overhead. Redmine's attachment limit must also be satisfied independently.
 
 ## 8. Updates and troubleshooting
@@ -362,7 +372,8 @@ Before updating, stop the service and back up `data/data.json` and `.env` (if pr
 | `EADDRINUSE` | Port 14780 conflict or duplicate process |
 | systemd `203/EXEC` | Absolute Node.js path and executable permissions |
 | `Failed to connect to bus` | Availability of a systemd user session |
-| 403 | Proxy authentication, IP restrictions, Redmine permissions |
+| 403 | Proxy authentication, IP restrictions, `X-PT-Done` header, Fetch Metadata, Redmine permissions |
+| 421 | Forwarded Host does not match `ALLOWED_HOSTS` |
 | 413 | PT-Done, proxy, and Redmine upload limits |
 | 502 / 503 | Service status, proxy connection, Redmine URL/key, logs |
 | Settings lost after restart | data.json location, ownership, accidental overwrite during update |

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#16a34a">
     <title data-i18n="settings_title">Settings | PT-Done</title>
+    <link rel="icon" href="./favicon.ico" type="image/x-icon">
     <link rel="stylesheet" href="./style.css">
     <link rel="stylesheet" href="./settings.css">
     <script src="./i18n.js" defer></script>
@@ -37,7 +38,7 @@
             </div>
             <div class="field">
                 <label for="prefix" data-i18n="title_prefix">Title prefix (optional)</label>
-                <input type="text" id="prefix" autocomplete="off" placeholder="e.g. Photo" data-i18n-placeholder="prefix_example" disabled>
+                <input type="text" id="prefix" maxlength="239" autocomplete="off" placeholder="e.g. Photo" data-i18n-placeholder="prefix_example" disabled>
                 <div id="title-example" class="help"></div>
             </div>
         </section>
@@ -61,7 +62,7 @@
                 <button id="refresh-button" class="secondary-button full-width" type="button" disabled data-i18n="refresh_projects">Test connection and load projects</button>
                 <div class="field capacity-field">
                     <label for="max-size" data-i18n="max_attachment">Maximum attachment size (MB / photo)</label>
-                    <input type="number" id="max-size" min="0.01" step="any" inputmode="decimal" disabled>
+                    <input type="number" id="max-size" min="0.01" max="1024" step="any" inputmode="decimal" disabled>
                     <div class="help" data-i18n="attachment_help">Match the attachment size limit in Redmine.</div>
                 </div>
             </details>

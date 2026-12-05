@@ -74,12 +74,15 @@ APIキーはサーバー側の `data/data.json` に保存され、保存済み�
 
 [`conf/`](conf/) にApache、Nginx、systemdシステムサービス・ユーザーサービスの設定サンプルを用意しています。利用環境に合わせて変更してください。Node.js・npm本体の導入、OS・Webサーバー・ネットワーク等の構築および運用は利用者の責任範囲とします。
 
+HTTP Host 検証、書き込み系 API の `X-PT-Done: 1` ヘッダー検証、セキュリティヘッダーを実装しています。これらは認証の代替ではありません。設定画面・設定変更 API にアクセスできる利用者は管理者として信頼する必要があります。必要に応じて `.env` の `REDMINE_ALLOWED_URLS` で接続先を固定できます。詳細は[セキュリティ運用ガイド](docs/SECURITY.ja.md)を参照してください。
+
 ## ドキュメント
 
 | ドキュメント | 日本語 | English |
 |---|---|---|
 | インストール手順 | [INSTALL.ja.md](docs/INSTALL.ja.md) | [INSTALL.md](docs/INSTALL.md) |
 | アダプター開発仕様 | [ADAPTER.ja.md](docs/ADAPTER.ja.md) | [ADAPTER.md](docs/ADAPTER.md) |
+| セキュリティ運用 | [SECURITY.ja.md](docs/SECURITY.ja.md) | [SECURITY.md](docs/SECURITY.md) |
 | 自動テスト | [テストガイド](test/README.ja.md) | [Test guide](test/README.md) |
 
 ## 開発・テスト
@@ -96,9 +99,9 @@ npm run test:unit
 npm run test:integration
 ```
 
-自動テストは47件（単体18件、結合29件）。Node.js標準のテストランナー、人工画像、模擬Redmineサーバーを使用します。実際のRedmine、個人の写真、APIキー、追加のテストライブラリは不要です。異常系テストで出力される想定内のエラーログは正常です。
+自動テストは60件（単体25件、結合35件）。Node.js標準のテストランナー、人工画像、模擬Redmineサーバーを使用します。実際のRedmine、個人の写真、APIキー、追加のテストライブラリは不要です。異常系テストで出力される想定内のエラーログは正常です。
 
-リリース前検証ではWindows（クリーンチェックアウトを含む）・AlmaLinux 9の両環境で47件すべてPASS。Redmine 7.0へのPC・スマートフォンからのJPEG投稿も確認済みです。他の対応形式は模擬Redmineを使用した自動テストで確認しており、すべてのブラウザ・Redmine環境での動作を保証するものではありません。
+v1.0.0のリリース前検証ではWindows（クリーンチェックアウトを含む）・AlmaLinux 9の両環境で47件すべてPASS。Redmine 7.0へのPC・スマートフォンからのJPEG投稿も確認済みです。他の対応形式は模擬Redmineを使用した自動テストで確認しており、すべてのブラウザ・Redmine環境での動作を保証するものではありません。
 
 ## 開発への協力
 

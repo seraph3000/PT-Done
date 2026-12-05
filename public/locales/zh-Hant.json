@@ -84,13 +84,14 @@
     "no_projects": "沒有可存取的專案。",
     "key_saved": "已儲存金鑰。如不變更，請留空。",
     "key_required": "請輸入 Redmine API 金鑰。",
-    "invalid_max_size": "請輸入有效的最大附件大小。",
+    "invalid_max_size": "最大附件大小必須大於0且不超過1024 MB。",
     "invalid_url": "Redmine URL 無效",
     "key_for_new_url": "變更目標網址時請輸入 API 金鑰",
     "select_project_tracker": "請選擇專案和追蹤標籤",
-    "invalid_prefix": "標題前綴無效",
+    "invalid_prefix": "標題前綴不得超過239個字元，且不得包含控制字元。",
     "invalid_tracker": "所選追蹤標籤無法使用",
     "settings_failed": "設定操作失敗。請檢查 Redmine 網址、API 金鑰及權限。",
     "exposure_seconds": "{value} 秒",
-    "settings_icon": "⚙ 設定"
+    "settings_icon": "⚙ 設定",
+    "forbidden": "請求遭拒絕。請檢查伺服器存取策略。"
 }

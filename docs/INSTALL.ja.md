@@ -161,12 +161,16 @@ chmod 700 data tmp
 
 ## 4. 起動設定と初期確認
 
-配備先で `.env` を必要に応じて作成します（省略時も以下の待受設定が既定）。同じサーバーに複数配置する場合は異なるポートを使用してください。
+配備先で `.env` を必要に応じて作成します（省略時も以下の待受設定が既定）。同じサーバーに複数配置する場合は、異なる配備ディレクトリ（特に tmp/）とポートを使用してください。
 
 ```dotenv
 HOST=127.0.0.1
 PORT=14780
+# ALLOWED_HOSTS=photos.example.net
+# REDMINE_ALLOWED_URLS=https://redmine.example.net/redmine
 ```
+
+許可 Host の既定値はループバックアドレスとポートの組み合わせです。プロキシが公開 Host を転送する場合は `ALLOWED_HOSTS` に実際に届く Host（必要ならポートを含む）を追加します。接続先を固定する場合は `REDMINE_ALLOWED_URLS` に Redmine のベース URL を指定します。詳細は [SECURITY.ja.md](SECURITY.ja.md) を参照してください。
 
 API キーは `.env` ではなくブラウザの設定画面から登録し、`data/data.json` に保存されます。既存の設定を移行する場合は `data.json` を安全にコピーして所有者・モードを設定します。`data/`、`tmp/`、`.env`、`node_modules/` は公開・Git 登録しないでください。
 
@@ -300,6 +304,8 @@ loginctl enable-linger "$(id -un)"
 
 ## 6. Web サーバーとの連携（任意・管理者向け）
 
+設定画面と設定変更・接続確認 API の利用者は信頼できる管理者に限定してください。IP 制限だけでは同じ LAN/VPN 内の利用者を区別できないため、HTTPS 上の認証を推奨します。
+
 Node.js の待受を localhost に維持し、ブラウザからのアクセスを HTTPS リバースプロキシで受けます。PT-Done 独自のログイン認証はありません。投稿画面・設定画面・全 API を同じアクセス制御で保護してください。一般ユーザーは管理者に以下の設定を依頼するか、提供元の既存 HTTPS 公開機構を利用します。
 
 ### Apache 2.4
@@ -311,6 +317,7 @@ RedirectMatch 302 ^/post$ /post/
 ProxyPass /post/ http://127.0.0.1:14780/ connectiontimeout=5 timeout=180
 ProxyPassReverse /post/ http://127.0.0.1:14780/
 <Location "/post/">
+    ProxyPreserveHost Off
     AuthType Basic
     AuthName "PT-Done"
     AuthUserFile /etc/httpd/pt-done.htpasswd
@@ -332,6 +339,7 @@ location /post/ {
     auth_basic_user_file /etc/nginx/pt-done.htpasswd;
     client_max_body_size 60m;
     proxy_pass http://127.0.0.1:14780/;
+    proxy_set_header Host $proxy_host;
     proxy_http_version 1.1;
     proxy_read_timeout 180s;
     proxy_send_timeout 180s;
@@ -349,6 +357,8 @@ location /post/ {
 3. 投稿画面でカテゴリ（存在する場合）を選び、写真を撮影または選択。Exif を確認して投稿。
 4. 作成されたチケット、説明欄、カテゴリ、添付を確認。再起動後も設定が維持されることを確認。
 
+プレフィックスは UTF-16 コード単位で最大239、制御文字・書式制御文字は禁止。添付容量の設定上限は1024 MiBで、旧設定が範囲外の場合は設定画面から変更します。
+
 PT-Done の容量設定は MB 表記ですが実装上は 1 MB = 1,048,576 バイトです。プロキシはファイル以外の multipart データも受信するため余裕を設けます。Redmine 側の添付制限も別途満たす必要があります。
 
 ## 8. 更新・トラブルシューティング
@@ -362,7 +372,8 @@ PT-Done の容量設定は MB 表記ですが実装上は 1 MB = 1,048,576 バ�
 | `EADDRINUSE` | 14780 番ポートの競合、二重起動 |
 | systemd `203/EXEC` | Node.js の絶対パスと実行権限 |
 | `Failed to connect to bus` | ユーザー systemd セッションの有無 |
-| 403 | プロキシの認証・IP 制限、Redmine の権限 |
+| 403 | プロキシの認証・IP 制限、`X-PT-Done` ヘッダー、Fetch Metadata、Redmine の権限 |
+| 421 | 転送された Host と `ALLOWED_HOSTS` の不一致 |
 | 413 | PT-Done、プロキシ、Redmine の容量上限 |
 | 502 / 503 | サービス稼働、プロキシ接続、Redmine URL・キー、ログ |
 | 再起動後に設定が消える | data.json の保存先・所有者、更新時の上書き |

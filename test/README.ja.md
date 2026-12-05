@@ -11,16 +11,9 @@ npm run test:unit
 npm run test:integration
 ```
 
-最初のコマンドは全テストを実行する（導入時47件：単体18件、結合29件）。
+最初のコマンドは全テストを実行する（60件：単体25件、結合35件）。
 後の2つは個別実行。失敗時は終了コードが非ゼロになる。
 テストランナーはファイルを列挙する方式なのでWindows・Linuxで共通に利用できる。
-
-旧版にこのディレクトリを追加する場合、既存のpackage.jsonを置き換えず、
-以下のコマンドでスクリプトを登録する。
-
-```sh
-npm pkg set "scripts.test=node test/run.js" "scripts.test:unit=node test/run.js unit" "scripts.test:integration=node test/run.js integration"
-```
 
 ## 構成
 
@@ -30,6 +23,8 @@ npm pkg set "scripts.test=node test/run.js" "scripts.test:unit=node test/run.js 
   カテゴリ、メタデータ、容量制限、不正ファイル、通信障害、一時ファイル削除を確認する。
 - `helpers/`：ループバックHTTP模擬サーバーと隔離テスト環境。
 - `fixtures/images/`：人工画像・意図的な不正入力。
+
+セキュリティ検証は Host、書き込み系ヘッダー、応答ヘッダー、multipart入力、設定上限、Exif文字列、接続先制限、ページング、起動時の一時ファイル削除を対象とする。
 
 ## 実行時の隔離
 
@@ -79,5 +74,3 @@ HEICとHEIFは同じ符号化画像を格納するが、コンテナの主要ブ
 （ローカルのファイル更新日時、received指定時はラベルを変更）を対象とし、
 ブラウザのlastModifiedを引き継ぐ機能を保証するものではない。
 
-旧ルート直下のテストスクリプトは、実際の開発環境で新テストが通過してから削除できる。
-旧 `test-upload.js` は実Redmineに投稿する手動スクリプトなので自動テストには含めない。

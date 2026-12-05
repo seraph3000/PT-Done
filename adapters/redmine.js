@@ -55,11 +55,26 @@ class RedmineAdapter {
         const limit = 100;
         let offset = 0;
 
-        while (true) {
+        const deadline = AbortSignal.timeout(60000);
+        const seen = new Set();
+        for (let page = 0; page < 100; page++) {
+            deadline.throwIfAborted();
             const data = await this.request(
-                `projects.json?limit=${limit}&offset=${offset}`
+                `projects.json?limit=${limit}&offset=${offset}`,
+                { signal: AbortSignal.any([deadline, AbortSignal.timeout(10000)]) }
             );
 
+            if (!Array.isArray(data.projects) || data.projects.length > limit ||
+                !Number.isSafeInteger(data.total_count) || data.total_count < 0 ||
+                (data.offset !== undefined && data.offset !== offset)) {
+                throw new Error('Invalid Redmine pagination response');
+            }
+            for (const project of data.projects) {
+                if (!Number.isSafeInteger(project?.id) || seen.has(project.id)) {
+                    throw new Error('Invalid or repeated Redmine project');
+                }
+                seen.add(project.id);
+            }
             projects.push(...data.projects);
             offset += data.projects.length;
 
@@ -67,11 +82,11 @@ class RedmineAdapter {
                 data.projects.length === 0 ||
                 offset >= data.total_count
             ) {
-                break;
+                return projects;
             }
         }
 
-        return projects;
+        throw new Error('Redmine pagination limit exceeded');
     }
 
     // ==================================================

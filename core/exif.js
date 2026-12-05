@@ -19,36 +19,44 @@ async function extractExif(filePath) {
     } catch { return {}; }
 }
 
+// Keep metadata as plain text, independent of the destination markup dialect.
+// Exclude syntax characters, URL punctuation, controls and line breaks from camera tags.
+function plainCamera(value) {
+    if (typeof value !== 'string') return '';
+    return value.slice(0, 256).replace(/[^\p{L}\p{M}\p{N} -]/gu, ' ').replace(/ +/g, ' ').trim();
+}
+const positive = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
+
 // locale未指定の既存テスト・API呼び出しは従来の日本語を維持。
 async function createMetadata(filePath, prefix = '', { locale = 'ja', received = false } = {}) {
     const { t } = getTranslator(locale);
     const exif = await extractExif(filePath);
     const stat = fs.statSync(filePath);
     const originalDate = exif.DateTimeOriginal;
-    const hasOriginalDate = originalDate instanceof Date && !Number.isNaN(originalDate.getTime());
+    const hasOriginalDate = originalDate instanceof Date && !Number.isNaN(originalDate.getTime()) && originalDate.getFullYear() >= 1000 && originalDate.getFullYear() <= 9999;
     const date = hasOriginalDate ? originalDate : stat.mtime;
     const subject = [prefix, formatDate(date, true)].filter(Boolean).join('_');
     const lines = [];
     const line = (key, value) => lines.push(`${t(key)}: ${value}`);
     line(hasOriginalDate ? 'capture_date' : received ? 'received_date' : 'file_modified', formatDate(date));
-    const camera = [exif.Make, exif.Model].filter(Boolean).join(' ');
+    const camera = [exif.Make, exif.Model].map(plainCamera).filter(Boolean).join(' ');
     if (camera) line('camera_label', camera);
     const cameraSettings = [];
-    if (exif.FNumber) cameraSettings.push(`f/${exif.FNumber}`);
-    if (exif.ExposureTime > 0) {
+    if (positive(exif.FNumber)) cameraSettings.push(`f/${exif.FNumber}`);
+    if (positive(exif.ExposureTime) && Number.isFinite(1 / exif.ExposureTime)) {
         const exposure = exif.ExposureTime;
         const value = exposure < 1 ? `1/${Math.round(1 / exposure)}` : String(exposure);
         // 日本語の説明欄は既存フォーマット（1/50秒）を維持。
         cameraSettings.push(t('exposure_seconds', { value }));
     }
-    if (exif.FocalLength) cameraSettings.push(`${exif.FocalLength}mm`);
-    if (exif.ISO) cameraSettings.push(`ISO${exif.ISO}`);
+    if (positive(exif.FocalLength)) cameraSettings.push(`${exif.FocalLength}mm`);
+    if (positive(exif.ISO)) cameraSettings.push(`ISO${exif.ISO}`);
     if (cameraSettings.length) line('camera_settings', cameraSettings.join(' '));
     const width = exif.ExifImageWidth || exif.ImageWidth;
     const height = exif.ExifImageHeight || exif.ImageHeight;
-    if (width && height) line('resolution', `${width}x${height}`);
+    if (positive(width) && positive(height)) line('resolution', `${width}x${height}`);
     line('file_size', `${(stat.size / 1024 / 1024).toFixed(2)} MB`);
-    if (Number.isFinite(exif.latitude) && Number.isFinite(exif.longitude)) {
+    if (Number.isFinite(exif.latitude) && Math.abs(exif.latitude) <= 90 && Number.isFinite(exif.longitude) && Math.abs(exif.longitude) <= 180) {
         lines.push('', t('gps_info'));
         line('latitude', exif.latitude.toFixed(6));
         line('longitude', exif.longitude.toFixed(6));
@@ -56,4 +64,4 @@ async function createMetadata(filePath, prefix = '', { locale = 'ja', received =
     }
     return { subject, description: lines.join('\n'), exif };
 }
-module.exports = { extractExif, createMetadata };
+module.exports = { extractExif, createMetadata, plainCamera };

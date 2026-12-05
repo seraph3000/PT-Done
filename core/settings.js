@@ -49,7 +49,7 @@ function loadSettings() {
 
 // 設定保存
 function saveSettings(settings) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
 
     const tempFile = `${DATA_FILE}.${randomUUID()}.tmp`;
 

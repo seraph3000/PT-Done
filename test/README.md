@@ -11,17 +11,10 @@ npm run test:unit
 npm run test:integration
 ```
 
-The first command runs both suites (47 cases at initial introduction: 18 unit,
-29 integration). The last two commands run one suite. Tests return a non-zero
+The first command runs both suites (60 cases: 25 unit,
+35 integration). The last two commands run one suite. Tests return a non-zero
 exit code if any assertion fails. The runner lists test files explicitly for
 Windows and Linux compatibility.
-
-If integrating this test directory into an older checkout, register the scripts
-without replacing its existing package.json:
-
-```sh
-npm pkg set "scripts.test=node test/run.js" "scripts.test:unit=node test/run.js unit" "scripts.test:integration=node test/run.js integration"
-```
 
 ## Layout
 
@@ -33,6 +26,8 @@ npm pkg set "scripts.test=node test/run.js" "scripts.test:unit=node test/run.js 
   connection failures, and temporary file cleanup.
 - `helpers/`: loopback HTTP mock and isolated test harness.
 - `fixtures/images/`: synthetic images and deliberate invalid inputs.
+
+Security tests cover Host, mutation request headers, response headers, multipart fields, configuration limits, metadata, destination policy, pagination, and stale upload cleanup.
 
 ## Isolation
 
@@ -88,6 +83,3 @@ checked separately. Signature-based file validation is not a full image decode
 or malware scan. The Exif-free fallback test describes the current code (local
 file mtime; received mode changes the label), not a browser lastModified feature.
 
-Legacy root-level test scripts can be removed after this suite passes in the
-actual checkout. The old `test-upload.js` performs a real submission; it is
-intentionally not included in `npm test`.

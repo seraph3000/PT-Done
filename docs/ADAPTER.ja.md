@@ -28,6 +28,9 @@ PT-Done/
 ├── core/
 │   ├── settings.js            # 設定ファイルの読み書き
 │   ├── exif.js                # メタデータ・題名・説明生成
+│   ├── security.js            # HTTP security middleware
+│   ├── limits.js              # Input limits
+│   ├── temp.js                # Upload cleanup
 │   └── i18n.js                # サーバー側翻訳
 ├── routes/
 │   ├── settings.js            # 設定 API
@@ -35,9 +38,7 @@ PT-Done/
 ├── public/                    # 投稿・設定 UI、翻訳ファイル
 ├── data/data.json             # サーバー側設定（Git対象外）
 ├── tmp/                       # 投稿一時ファイル
-├── test-adapters.js
-├── test-i18n.js
-└── test-redmine-errors.js
+└── test/                      # Unit and integration tests
 ```
 
 ```text
@@ -304,19 +305,13 @@ const registry = new Map([
 ## 10. テスト
 
 ```bash
-node --test test-adapters.js test-i18n.js
-node test-redmine-errors.js /path/to/test-photo.jpg
+npm ci --engine-strict
+npm test
 ```
 
-テスト画像には共有して差し支えない画像を使う。後者は模擬 Redmine を使用し、実運用設定を変更せずに異常系を検証する。
+単体25件・結合35件（合計60件）。人工画像・模擬Redmineを使用するため、実際の接続先やAPIキーは不要。詳細は [テストガイド](../test/README.ja.md) を参照。結合テストは `createApp()` を起動し、HTTPセキュリティ処理を含めて検証する。
 
-| テスト | 検証内容 | 報告済み結果 |
-|---|---|---|
-| `test-adapters.js` | 明示登録、機密除去、設定・カテゴリ、投稿先一覧、設定検証、投稿データ、複数トークン順序、失敗伝播（7テスト） | 7/7 PASS |
-| `test-i18n.js` | 言語判定、翻訳キー・変数の整合、HTML/JS キー、バックエンド翻訳、模擬 DOM、説明欄生成 | 6/6 PASS |
-| `test-redmine-errors.js` | 401、403、503、通信切断、起票422、各一時ファイル削除 | 5/5 PASS |
-
-上記18件は共通化後の利用者のローカル実行ログによる。模擬複数ファイルテストはアダプター内部の配列処理を確認するもので、複数枚の公開 API 対応を意味しない。共通化後の実 Redmine での設定保存・投稿確認結果は本書作成時には未提示。
+アダプターは設定変更系 API の `X-PT-Done: 1` 必須化、Host 検証を迂回しない。Redmine の `REDMINE_ALLOWED_URLS` は管理者が設定する追加ポリシーであり、利用者の認証を置き換えるものではない。Exif の説明欄は投稿先に依存しないプレーンテキストとして生成する。詳細は [SECURITY.ja.md](SECURITY.ja.md)。
 
 ## 11. 現行の制約と将来拡張
 
@@ -328,4 +323,4 @@ node test-redmine-errors.js /path/to/test-photo.jpg
 
 ## 12. 参照する実装
 
-現行契約は `adapters/index.js`、`adapters/redmine-submission.js`、`routes/settings.js`、`routes/upload.js`、`test-adapters.js` を正とする。UI・翻訳の説明は多言語対応版の `public/app.js`、`public/settings.js`、`core/i18n.js`、`core/exif.js` および `public/locales/` に基づく。本書のコード例は説明用であり、ローカルの独自変更は未確認。
+現行契約は `adapters/index.js`、`adapters/redmine-submission.js`、`routes/settings.js`、`routes/upload.js`、`test/unit/adapters.test.js` を正とする。UI・翻訳の説明は多言語対応版の `public/app.js`、`public/settings.js`、`core/i18n.js`、`core/exif.js` および `public/locales/` に基づく。本書のコード例は説明用であり、ローカルの独自変更は未確認。

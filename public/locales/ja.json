@@ -84,13 +84,14 @@
     "no_projects": "アクセス可能なプロジェクトがありません。",
     "key_saved": "登録済み。変更しない場合は空欄のままで構いません。",
     "key_required": "RedmineのAPIキーを入力してください。",
-    "invalid_max_size": "最大添付容量を正しく入力してください。",
+    "invalid_max_size": "最大添付容量は0より大きく1024MB以下にしてください。",
     "invalid_url": "Redmine URLが正しくありません",
     "key_for_new_url": "接続先を変更する場合はAPIキーを入力してください",
     "select_project_tracker": "プロジェクトとトラッカーを選択してください",
-    "invalid_prefix": "タイトルプレフィックスが正しくありません",
+    "invalid_prefix": "タイトルプレフィックスは239文字以内で、制御文字を含めないでください。",
     "invalid_tracker": "選択したトラッカーは使用できません",
     "settings_failed": "設定処理に失敗しました。Redmineの接続先・APIキー・権限を確認してください。",
     "exposure_seconds": "{value}秒",
-    "settings_icon": "⚙ 設定"
+    "settings_icon": "⚙ 設定",
+    "forbidden": "リクエストが拒否されました。サーバーのアクセス設定を確認してください。"
 }

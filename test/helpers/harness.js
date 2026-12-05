@@ -15,6 +15,10 @@ const fixture = name => fs.readFile(path.join(FIXTURES, name));
 
 // Real route modules run in an isolated copy, not the developer's working data/tmp.
 async function createHarness(t, { maxMB = 1, categories = CATEGORIES, mode = 'ok', configured = true } = {}) {
+    // Tests use a synthetic destination, not the operator's optional URL policy.
+    const previousPolicy = process.env.REDMINE_ALLOWED_URLS;
+    delete process.env.REDMINE_ALLOWED_URLS;
+    t.after(() => { if (previousPolicy !== undefined) process.env.REDMINE_ALLOWED_URLS = previousPolicy; });
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pt-done-test-'));
     const mock = mockRedmine();
     let api;
@@ -42,7 +46,7 @@ async function createHarness(t, { maxMB = 1, categories = CATEGORIES, mode = 'ok
     await fs.access(path.join(ROOT, 'node_modules'));
     await fs.symlink(path.join(ROOT, 'node_modules'), path.join(root, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
     const localRequire = createRequire(path.join(root, 'package.json'));
-    const express = localRequire('express');
+    await fs.copyFile(path.join(ROOT, 'app.js'), path.join(root, 'app.js'));
     const settings = localRequire('./core/settings');
     const baseUrl = (await listen(mock.server)) + '/redmine7';
     mock.state.mode = mode;
@@ -54,15 +58,12 @@ async function createHarness(t, { maxMB = 1, categories = CATEGORIES, mode = 'ok
         project_name: 'Fixture project', tracker_id: 4, categories: structuredClone(categories)
     });
     settings.saveSettings(config);
-    const app = express();
-    app.use(express.json());
-    app.use('/api/settings', localRequire('./routes/settings'));
-    app.use('/api/upload', localRequire('./routes/upload'));
-    api = http.createServer(app);
+    api = http.createServer();
     const apiUrl = await listen(api);
+    api.on('request', localRequire('./app').createApp({ port: api.address().port, allowedHosts: '' }));
 
     async function request(endpoint, options = {}) {
-        const response = await fetch(`${apiUrl}/api/${endpoint}`, { ...options, signal: AbortSignal.timeout(15000) });
+        const response = await fetch(`${apiUrl}/api/${endpoint}`, { ...options, headers: { 'X-PT-Done': '1', ...options.headers }, signal: AbortSignal.timeout(15000) });
         return { status: response.status, body: await response.json(), headers: response.headers };
     }
     async function upload({ files = [], categoryId = 8, locale } = {}) {
@@ -91,7 +92,7 @@ async function createHarness(t, { maxMB = 1, categories = CATEGORIES, mode = 'ok
     const json = (endpoint, method, data) => request(endpoint, {
         method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
     });
-    return { request, upload, json, mock: mock.state, baseUrl, settings, root };
+    return { request, upload, json, mock: mock.state, baseUrl, apiUrl, settings, root, checkCleanup };
 }
 
 module.exports = { ROOT, FIXTURES, fixture, createHarness };

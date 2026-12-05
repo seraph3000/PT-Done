@@ -60,7 +60,7 @@ test('all static HTML labels and literal translation calls have keys', () => {
     const apiKeys = ['settings_incomplete','invalid_size_config','no_photo','invalid_category',
         'category_required','size_limit','unsupported_format','too_many_files','invalid_upload',
         'upload_failed','invalid_url','key_for_new_url','key_required','select_project',
-        'select_project_tracker','invalid_max_size','invalid_prefix','invalid_tracker','settings_failed'];
+        'select_project_tracker','invalid_max_size','invalid_prefix','invalid_tracker','settings_failed','forbidden'];
     for (const key of apiKeys) assert.ok(Object.hasOwn(en, key), key);
 });
 
@@ -128,4 +128,22 @@ test('metadata translation preserves subjects and source values', async () => {
     mockExif = {};
     assert.ok((await createMetadata(__filename)).description.startsWith('ファイル更新日時:'));
     assert.ok((await createMetadata(__filename, '', { locale: 'en', received: true })).description.startsWith('Submission time:'));
+});
+
+test('metadata normalizes untrusted camera text and rejects invalid numeric values', async () => {
+    const file = path.join(ROOT, 'core', 'exif.js');
+    const localRequire = createRequire(file);
+    const moduleObject = { exports: {} };
+    const fake = { Make: 'Test\nCamera <tag> [label] !image! https://example.test/', Model: 'X'.repeat(500), FNumber: Infinity, ExposureTime: '0.1', FocalLength: '<bad>', ISO: NaN, ExifImageWidth: '123', ExifImageHeight: 200, latitude: 91, longitude: 0 };
+    vm.runInNewContext(source('core/exif.js'), { module: moduleObject, Date,
+        require: name => name === 'exifr' ? { parse: async () => fake } : localRequire(name) });
+    const result = await moduleObject.exports.createMetadata(__filename, '', { locale: 'en' });
+    const { t } = getTranslator('en');
+    const camera = result.description.split('\n').find(line => line.startsWith(`${t('camera_label')}:`));
+    assert.match(camera, /Test Camera tag label image https example test/);
+    assert.ok(!/[<>!\[\]\/]/.test(camera));
+    assert.ok(camera.length <= t("camera_label").length + 2 + 256 * 2 + 1);
+    assert.match(camera, /X{256}$/);
+    assert.doesNotMatch(camera, /X{257}/);
+    for (const key of ['camera_settings', 'resolution', 'latitude']) assert.ok(!result.description.includes(`${t(key)}:`));
 });

@@ -25,4 +25,8 @@ test('settings defaults, round-trip persistence and no leftover temporary file',
     saveSettings(defaults);
     assert.deepEqual(loadSettings(), defaults);
     assert.deepEqual(await fs.readdir(path.join(root, 'data')), ['data.json']);
+    if (process.platform !== 'win32') {
+        assert.equal((await fs.stat(path.join(root, 'data'))).mode & 0o077, 0);
+        assert.equal((await fs.stat(path.join(root, 'data', 'data.json'))).mode & 0o077, 0);
+    }
 });

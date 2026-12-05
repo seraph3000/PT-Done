@@ -28,6 +28,9 @@ PT-Done/
 ├── core/
 │   ├── settings.js            # Configuration persistence
 │   ├── exif.js                # Metadata, subject, and description generation
+│   ├── security.js            # HTTP security middleware
+│   ├── limits.js              # Input limits
+│   ├── temp.js                # Upload cleanup
 │   └── i18n.js                # Server-side translation
 ├── routes/
 │   ├── settings.js            # Settings API
@@ -35,9 +38,7 @@ PT-Done/
 ├── public/                    # Submission/settings UI and translations
 ├── data/data.json             # Server-side settings (excluded from Git)
 ├── tmp/                       # Temporary submission files
-├── test-adapters.js
-├── test-i18n.js
-└── test-redmine-errors.js
+└── test/                      # Unit and integration tests
 ```
 
 ```text
@@ -304,19 +305,13 @@ const registry = new Map([
 ## 10. Testing
 
 ```bash
-node --test test-adapters.js test-i18n.js
-node test-redmine-errors.js /path/to/test-photo.jpg
+npm ci --engine-strict
+npm test
 ```
 
-Use a photo that is suitable for sharing as a test fixture. The latter test uses a mock Redmine server and does not change the production settings.
+25 unit and 35 integration cases (60 total). Synthetic fixtures and a mock Redmine server avoid real destinations or credentials. See the [test guide](../test/README.md). Integration tests launch `createApp()` to exercise the actual HTTP security middleware.
 
-| Test | Coverage | Reported result |
-|---|---|---|
-| `test-adapters.js` | Explicit registration, credential filtering, settings and categories, destination listing, validation, submission payload, token ordering, and failure propagation (7 tests) | 7/7 PASS |
-| `test-i18n.js` | Locale negotiation, translation keys and placeholders, HTML/JS key coverage, backend translation, mock DOM, and description generation | 6/6 PASS |
-| `test-redmine-errors.js` | 401, 403, 503, connection reset, issue creation 422, and temporary file cleanup for each case | 5/5 PASS |
-
-The 18 results above are from the user's local test logs after the refactoring. The mock multi-file test verifies internal array handling in the adapter; it does not imply that the public API supports multiple photos. Live Redmine settings persistence and submission after this refactoring have not been reported at the time of writing.
+Adapters must not bypass Host validation or the `X-PT-Done: 1` requirement for mutating APIs. Redmine's optional `REDMINE_ALLOWED_URLS` policy is operator-controlled and not a substitute for user authentication. Metadata descriptions are generated as destination-independent plain text. See [SECURITY.md](SECURITY.md).
 
 ## 11. Current limitations and future extensions
 
@@ -328,4 +323,4 @@ The 18 results above are from the user's local test logs after the refactoring. 
 
 ## 12. Implementation references
 
-The current contract is defined by `adapters/index.js`, `adapters/redmine-submission.js`, `routes/settings.js`, `routes/upload.js`, and `test-adapters.js`. UI and localization details are based on the multilingual versions of `public/app.js`, `public/settings.js`, `core/i18n.js`, `core/exif.js`, and `public/locales/`. Code examples in this document are illustrative; independent modifications in the local repository have not been inspected.
+The current contract is defined by `adapters/index.js`, `adapters/redmine-submission.js`, `routes/settings.js`, `routes/upload.js`, and `test/unit/adapters.test.js`. UI and localization details are based on the multilingual versions of `public/app.js`, `public/settings.js`, `core/i18n.js`, `core/exif.js`, and `public/locales/`. Code examples in this document are illustrative; independent modifications in the local repository have not been inspected.

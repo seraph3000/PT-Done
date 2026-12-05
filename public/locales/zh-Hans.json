@@ -84,13 +84,14 @@
     "no_projects": "没有可访问的项目。",
     "key_saved": "已保存密钥。如不更改，请留空。",
     "key_required": "请输入 Redmine API 密钥。",
-    "invalid_max_size": "请输入有效的最大附件大小。",
+    "invalid_max_size": "最大附件大小必须大于0且不超过1024 MB。",
     "invalid_url": "Redmine URL 无效",
     "key_for_new_url": "更改目标地址时请输入 API 密钥",
     "select_project_tracker": "请选择项目和跟踪标签",
-    "invalid_prefix": "标题前缀无效",
+    "invalid_prefix": "标题前缀不得超过239个字符，且不得包含控制字符。",
     "invalid_tracker": "所选跟踪标签不可用",
     "settings_failed": "设置操作失败。请检查 Redmine 地址、API 密钥和权限。",
     "exposure_seconds": "{value} 秒",
-    "settings_icon": "⚙ 设置"
+    "settings_icon": "⚙ 设置",
+    "forbidden": "请求被拒绝。请检查服务器访问策略。"
 }

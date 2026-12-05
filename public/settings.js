@@ -81,8 +81,8 @@ async function api(endpoint = '', method = 'GET', body) {
         response = await fetch(`./api/settings${endpoint}`, {
             method,
             cache: 'no-store',
+            headers: { 'X-PT-Done': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
             ...(body === undefined ? {} : {
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(body)
             })
         });
@@ -235,10 +235,15 @@ ui.form.addEventListener('submit', async event => {
     if (busy || !projectReady || !ui.tracker.value) return;
     clearMessage();
     const maxSize = Number(ui.maxSize.value);
-    if (!Number.isFinite(maxSize) || maxSize <= 0) {
+    if (!Number.isFinite(maxSize) || maxSize <= 0 || maxSize > 1024) {
         ui.connection.open = true;
         message(t('invalid_max_size'));
         ui.maxSize.focus();
+        return;
+    }
+    if (ui.prefix.value.length > 239 || /[\p{Cc}\p{Cf}]/u.test(ui.prefix.value)) {
+        message(t('invalid_prefix'));
+        ui.prefix.focus();
         return;
     }
     const body = {

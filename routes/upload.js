@@ -6,7 +6,8 @@ const { createAdapter } = require('../adapters');
 const { loadSettings } = require('../core/settings');
 const { createMetadata } = require('../core/exif');
 const router = express.Router();
-const TMP_DIR = path.join(__dirname, '..', 'tmp');
+const { TMP_DIR } = require('../core/temp');
+const { validPrefix, uploadBytes } = require('../core/limits');
 const allowedTypes = {
     '.jpg': ['image/jpeg'], '.jpeg': ['image/jpeg'],
     '.png': ['image/png'], '.heic': ['image/heic', 'image/heif'],
@@ -27,23 +28,28 @@ router.post('/', async (req, res) => {
             return fail(res, 400, 'Redmine settings are incomplete', 'settings_incomplete');
         }
         const maxFiles = 1;
-        const maxBytes = Math.floor(settings.upload.max_file_size_mb * 1024 * 1024);
-        if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
+        const maxBytes = uploadBytes(settings.upload.max_file_size_mb);
+        if (maxBytes === null) {
             return fail(res, 500, 'Invalid upload size configuration', 'invalid_size_config');
         }
-        await fs.mkdir(TMP_DIR, { recursive: true });
+        if (!validPrefix(settings.common.prefix)) return fail(res, 400, 'Invalid title prefix', 'invalid_prefix');
+        await fs.mkdir(TMP_DIR, { recursive: true, mode: 0o700 });
         tempDir = await fs.mkdtemp(path.join(TMP_DIR, 'upload-'));
         const receive = multer({
             dest: tempDir,
             limits: {
                 fileSize: maxBytes + 1, files: maxFiles,
                 fields: 2, // category_id + locale
-                fieldSize: 1024, parts: 4
+                fieldSize: 1024, parts: 4, fieldNestingDepth: 0, fieldArrayIndexLimit: 0
             }
         }).array('photos', maxFiles);
         await new Promise((resolve, reject) => {
             receive(req, res, error => error ? reject(error) : resolve());
         });
+        if (Object.entries(req.body || {}).some(([key, value]) =>
+            !['category_id', 'locale'].includes(key) || typeof value !== 'string')) {
+            return fail(res, 400, 'Invalid upload fields', 'invalid_upload');
+        }
         const files = req.files || [];
         if (!files.length) return fail(res, 400, 'No photo selected', 'no_photo');
         const categories = adapter.getCategories();

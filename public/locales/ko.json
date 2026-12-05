@@ -84,13 +84,14 @@
     "no_projects": "접근 가능한 프로젝트가 없습니다.",
     "key_saved": "등록된 키가 있습니다. 변경하지 않으려면 비워 두세요.",
     "key_required": "Redmine API 키를 입력하세요.",
-    "invalid_max_size": "올바른 최대 첨부 용량을 입력하세요.",
+    "invalid_max_size": "최대 첨부 용량은 0보다 크고 1024MB 이하여야 합니다.",
     "invalid_url": "Redmine URL이 올바르지 않습니다",
     "key_for_new_url": "연결 대상을 변경할 때는 API 키를 입력하세요",
     "select_project_tracker": "프로젝트와 트래커를 선택하세요",
-    "invalid_prefix": "제목 접두사가 올바르지 않습니다",
+    "invalid_prefix": "제목 접두사는 제어 문자 없이 239자 이하여야 합니다.",
     "invalid_tracker": "선택한 트래커를 사용할 수 없습니다",
     "settings_failed": "설정 처리에 실패했습니다. Redmine URL, API 키 및 권한을 확인하세요.",
     "exposure_seconds": "{value}초",
-    "settings_icon": "⚙ 설정"
+    "settings_icon": "⚙ 설정",
+    "forbidden": "요청이 거부되었습니다. 서버 접근 설정을 확인하세요."
 }

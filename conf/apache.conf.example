@@ -12,6 +12,7 @@ RedirectMatch 302 ^/post$ /post/
 ProxyPass /post/ http://127.0.0.1:14780/ connectiontimeout=5 timeout=180
 ProxyPassReverse /post/ http://127.0.0.1:14780/
 <Location "/post/">
+    ProxyPreserveHost Off
     AuthType Basic
     AuthName "PT-Done"
     AuthUserFile /etc/httpd/pt-done.htpasswd
