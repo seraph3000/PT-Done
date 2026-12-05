@@ -10,6 +10,8 @@ PT-Done is a single-trust-domain, self-hosted submission tool. It does not imple
 - Mutating `/api` requests must include `X-PT-Done: 1`. If `Sec-Fetch-Site` is present, it must be `same-origin`. Non-browser clients must also send the custom header; it is not a secret or an authentication credential. Do not enable cross-origin CORS permissions or inject this header at the proxy.
 - Response headers disable Express identification, framing, MIME sniffing and referrer disclosure; CSP restricts scripts, styles, images and connections. HTTPS/HSTS policy belongs to the deployment proxy. Check actual browser preview and Exif parsing after updating.
 
+- When the reverse proxy rewrites the Host header to the backend hostname, validation of the public Host header is the responsibility of the proxy. Use HTTPS with an explicitly configured virtual host, reject unknown hostnames, and do not serve PT-Done through a default (catch-all) virtual host.
+
 ## Restricting Redmine destinations
 
 The Redmine connection must support local/private-network installations, so the application does not prohibit private IP addresses. Set an optional server-side allowlist in `.env` to restrict connection checks, settings changes and submissions to exact normalized Redmine base URLs:

@@ -116,4 +116,4 @@ v1.0.0のリリース前検証ではWindows（クリーンチェックアウト�
 
 Copyright © seraph3000
 
-[MIT License](LICENSE)。
+[MIT License](LICENSE)

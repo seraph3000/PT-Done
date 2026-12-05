@@ -116,4 +116,4 @@ Additional features, including multiple photos per submission, will be considere
 
 Copyright © seraph3000
 
-[MIT License](LICENSE).
+[MIT License](LICENSE)
