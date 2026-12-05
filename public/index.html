@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#16a34a">
+    <title>PT-Done</title>
+    <link rel="stylesheet" href="./style.css">
+    <script src="./vendor/exifr.js" defer></script>
+    <script src="./i18n.js" defer></script>
+    <script src="./app.js" defer></script>
+</head>
+<body>
+<main class="container">
+    <!-- ヘッダー -->
+    <header>
+        <div>
+            <h1>PT-<span>Done</span></h1>
+            <div class="tagline">Photo. Tap. Done.</div>
+        </div>
+        <time id="clock"></time>
+    </header>
+
+    <!-- 投稿先情報 -->
+    <section class="panel">
+        <div class="info-label" data-i18n="project_destination">Destination project</div>
+        <div id="destination" class="destination" data-i18n="loading">Loading...</div>
+        <div class="info-row">
+            <span data-i18n="prefix">Prefix</span>
+            <strong id="prefix">－</strong>
+        </div>
+    </section>
+
+    <!-- カテゴリ -->
+    <section class="panel">
+        <label for="category" data-i18n="category">Category</label>
+        <select id="category" disabled>
+            <option value="" data-i18n="loading">Loading...</option>
+        </select>
+    </section>
+
+    <!-- 写真選択 -->
+    <section class="panel">
+        <div class="photo-buttons">
+            <button id="camera-button" class="secondary-button" disabled data-i18n="camera">📷 Camera</button>
+            <button id="select-button" class="secondary-button" disabled data-i18n="choose_photo">📁 Choose photo</button>
+        </div>
+        <input type="file" id="camera-input" accept="image/*" capture="environment" hidden>
+        <input type="file" id="file-input" accept=".jpg,.jpeg,.png,.heic,.heif,.webp,.avif" hidden>
+        <div id="placeholder" class="placeholder" data-i18n="photo_prompt">Select a photo</div>
+        <div id="preview-area" hidden>
+            <img id="preview-image" alt="Selected photo" data-i18n-alt="photo_alt">
+            <div id="preview-unavailable" class="placeholder" hidden data-i18n="preview_unavailable">Preview unavailable for this format</div>
+            <div class="file-row">
+                <span id="filename"></span>
+                <button id="remove-button" class="remove-button" aria-label="Remove photo" data-i18n-aria-label="remove_photo">✕</button>
+            </div>
+            <div class="info-row">
+                <span id="resolution">－</span>
+                <span id="file-size">－</span>
+            </div>
+            <details id="exif-details">
+                <summary data-i18n="exif_info">Exif information</summary>
+                <div id="exif-content" data-i18n="analyzing">Analyzing...</div>
+            </details>
+        </div>
+        <div class="info-row upload-limit">
+            <span id="file-count">0 / 1 photos</span>
+            <span id="max-size">Limit: — MB</span>
+        </div>
+        <div class="formats">JPEG / PNG / HEIC / HEIF / WebP / AVIF</div>
+    </section>
+
+    <!-- 投稿 -->
+    <button id="submit-button" class="submit-button" disabled data-i18n="submit">Submit</button>
+    <div id="message" role="status" aria-live="polite" hidden></div>
+
+    <!-- 設定画面への遷移 -->
+    <footer>
+        <form action="./settings.html" method="get">
+            <button type="submit" class="settings-button" data-i18n="settings_icon">⚙ Settings</button>
+        </form>
+        <div>PT-Done | Copyright &copy; seraph3000</div>
+        <div><a href="https://github.com/seraph3000/PT-Done" target="_blank" rel="noopener noreferrer">GitHub</a></div>
+    </footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,24 @@
+# PT-Done: systemd user service (no administrative privileges required to install).
+# Copy as ~/.config/systemd/user/pt-done.service after adapting the paths.
+# %h expands to the service user's home directory. Do not add User= or Group=.
+# Replace /usr/bin/node with the absolute path from command -v node (e.g. with nvm).
+# Review this path when switching Node.js versions; systemd does not load nvm automatically.
+# Ensure data/ and tmp/ are writable and private.
+# Run systemctl --user daemon-reload and systemctl --user enable --now pt-done.
+# Startup at boot and persistence after logout depend on user manager / lingering policy.
+
+[Unit]
+Description=PT-Done Photo Submission Service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/apps/pt-done
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node %h/apps/pt-done/app.js
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

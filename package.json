@@ -1,0 +1,38 @@
+{
+  "name": "pt-done",
+  "version": "1.0.0",
+  "description": "A lightweight self-hosted photo submission web application for Redmine. Photo. Tap. Done.",
+  "main": "app.js",
+  "scripts": {
+    "start": "node app.js",
+    "test": "node test/run.js",
+    "test:unit": "node test/run.js unit",
+    "test:integration": "node test/run.js integration"
+  },
+  "keywords": [
+    "redmine",
+    "photo",
+    "upload",
+    "exif",
+    "gps",
+    "self-hosted"
+  ],
+  "author": "seraph3000",
+  "license": "MIT",
+  "type": "commonjs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/seraph3000/PT-Done.git"
+  },
+  "bugs": {
+    "url": "https://github.com/seraph3000/PT-Done/issues"
+  },
+  "homepage": "https://github.com/seraph3000/PT-Done#readme",
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "exifr": "^7.1.3",
+    "express": "^5.3.0",
+    "file-type": "^22.3.0",
+    "multer": "^2.5.0"
+  }
+}

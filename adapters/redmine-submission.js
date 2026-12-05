@@ -1,0 +1,130 @@
+'use strict';
+
+const RedmineAdapter = require('./redmine');
+
+function invalid(message, code) {
+    const error = new Error(message);
+    error.status = 400;
+    error.code = code;
+    return error;
+}
+
+function normalizeUrl(value) {
+    let url;
+    try {
+        url = new URL(String(value).trim());
+    } catch {
+        throw invalid('Redmine URLが正しくありません', 'invalid_url');
+    }
+    if (!['http:', 'https:'].includes(url.protocol) ||
+        url.username || url.password || url.search || url.hash) {
+        throw invalid('Redmine URLが正しくありません', 'invalid_url');
+    }
+    return url.href.replace(/\/+$/, '');
+}
+
+// 共通投稿インターフェースと既存のRedmine RESTクライアントを接続する。
+// 保存形式とRESTクライアントの既存インターフェースは維持する。
+class RedmineSubmissionAdapter {
+    constructor(config = {}, Client = RedmineAdapter) {
+        this.config = config;
+        this.Client = Client;
+    }
+
+    publicConfig() {
+        const result = structuredClone(this.config);
+        result.api_key_set = Boolean(result.api_key);
+        delete result.api_key;
+        return result;
+    }
+
+    connection(input = {}) {
+        const saved = this.config;
+        const url = normalizeUrl(input.url ?? saved.url);
+        const key = typeof input.api_key === 'string' ? input.api_key.trim() : '';
+        if (!key && (!saved.url || url !== normalizeUrl(saved.url))) {
+            throw invalid('接続先を変更する場合はAPIキーを入力してください', 'key_for_new_url');
+        }
+        const api_key = key || saved.api_key;
+        if (!api_key) throw invalid('APIキーを入力してください', 'key_required');
+        return { url, api_key };
+    }
+
+    isConfigured() {
+        const { url, api_key, project_id, tracker_id } = this.config;
+        return Boolean(url && api_key && project_id && tracker_id);
+    }
+
+    getCategories() {
+        return this.config.categories || [];
+    }
+
+    async getDestinations(input = {}) {
+        const client = new this.Client(this.connection(input));
+        await client.testConnection();
+        const projects = await client.getProjects();
+        return projects.map(project => ({
+            id: project.id,
+            name: project.name,
+            identifier: project.identifier,
+            parent: project.parent ? { id: project.parent.id } : null
+        }));
+    }
+
+    async getOptions(input = {}) {
+        const config = this.connection(input);
+        const projectId = Number(input.project_id);
+        if (!Number.isSafeInteger(projectId) || projectId <= 0) {
+            throw invalid('プロジェクトを選択してください', 'select_project');
+        }
+        return new this.Client(config).getProjectOptions(projectId);
+    }
+
+    // 検証済みの設定値を返す。ファイル保存は共通設定APIの責務。
+    async prepareSettings(input = {}) {
+        const old = this.config;
+        const config = this.connection(input);
+        const projectId = input.project_id ?? old.project_id;
+        const trackerId = Number(input.tracker_id ?? old.tracker_id);
+        if (!projectId || !Number.isSafeInteger(trackerId) || trackerId <= 0) {
+            throw invalid('プロジェクトとトラッカーを選択してください', 'select_project_tracker');
+        }
+        const client = new this.Client(config);
+        await client.testConnection();
+        const project = await client.getProjectOptions(projectId);
+        const tracker = project.trackers.find(t => Number(t.id) === trackerId);
+        if (!tracker) throw invalid('選択したトラッカーは使用できません', 'invalid_tracker');
+        return {
+            ...old,
+            ...config,
+            project_id: project.id,
+            project_name: project.name,
+            tracker_id: tracker.id,
+            categories: project.categories || []
+        };
+    }
+
+    // files: [{ path, filename, contentType }], categoryId: 選択済みIDまたはnull
+    // 共通処理からRedmineのuploads・issueオブジェクトを隠蔽する。
+    async submit({ files, subject, description, categoryId = null }) {
+        const client = new this.Client(this.config);
+        const uploads = [];
+        for (const file of files) {
+            uploads.push(await client.uploadFile(file.path, file.filename, file.contentType));
+        }
+        const issueData = {
+            project_id: this.config.project_id,
+            tracker_id: this.config.tracker_id,
+            subject,
+            description,
+            uploads
+        };
+        if (categoryId !== null && categoryId !== undefined) {
+            issueData.category_id = categoryId;
+        }
+        const issue = await client.createIssue(issueData);
+        return { id: issue.id, subject: issue.subject, url: `${client.baseUrl}/issues/${issue.id}` };
+    }
+}
+
+module.exports = RedmineSubmissionAdapter;

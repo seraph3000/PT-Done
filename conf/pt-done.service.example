@@ -1,0 +1,27 @@
+# PT-Done: systemd system service (root or sudo)
+# Copy as /etc/systemd/system/pt-done.service after adapting the paths and account.
+# Use an existing non-root account or create a dedicated account before starting.
+# Match the owner of data/ and tmp/ to User/Group; the account needs write access.
+# Adjust ExecStart to the absolute Node.js executable path.
+# HOST and PORT default to 127.0.0.1 and 14780; configure via .env if needed.
+# Run systemctl daemon-reload and systemctl enable --now pt-done as an administrator.
+
+[Unit]
+Description=PT-Done Photo Submission Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ptdone
+Group=ptdone
+WorkingDirectory=/opt/pt-done
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node /opt/pt-done/app.js
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

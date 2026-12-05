@@ -1,0 +1,20 @@
+# PT-Done: Apache 2.4 reverse proxy example
+# Include INSIDE an existing HTTPS VirtualHost; do not install as a standalone vhost.
+# Enable mod_alias, mod_proxy, mod_proxy_http and the required auth modules.
+# Create the password file outside the document root before enabling this example.
+# Adjust the URL path, upstream port, password file and access policy to your environment.
+# Keep the trailing slashes on both sides of ProxyPass.
+# 60 MiB request limit allows overhead for the default 50 MiB image limit.
+# Protect all PT-Done pages and APIs; use HTTPS with Basic authentication.
+# Validate with httpd -t (or apache2ctl configtest) before reloading.
+
+RedirectMatch 302 ^/post$ /post/
+ProxyPass /post/ http://127.0.0.1:14780/ connectiontimeout=5 timeout=180
+ProxyPassReverse /post/ http://127.0.0.1:14780/
+<Location "/post/">
+    AuthType Basic
+    AuthName "PT-Done"
+    AuthUserFile /etc/httpd/pt-done.htpasswd
+    Require valid-user
+    LimitRequestBody 62914560
+</Location>
