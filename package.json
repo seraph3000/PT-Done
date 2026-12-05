@@ -1,6 +1,6 @@
 {
   "name": "pt-done",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A lightweight self-hosted photo submission web application for Redmine. Photo. Tap. Done.",
   "main": "app.js",
   "scripts": {
