@@ -2,7 +2,7 @@
 
 [日本語](README.ja.md)
 
-Run from the repository root after `npm ci`. No real Redmine server, API key,
+Run from the repository root after `npm ci`. No real destination, credentials,
 personal photos, browser, or additional test packages are required.
 
 ```sh
@@ -11,8 +11,7 @@ npm run test:unit
 npm run test:integration
 ```
 
-The first command runs both suites (69 cases: 32 unit,
-37 integration). The last two commands run one suite. Tests return a non-zero
+The first command runs both suites (78 cases). The last two commands run one suite. Tests return a non-zero
 exit code if any assertion fails. The runner lists test files explicitly for
 Windows and Linux compatibility.
 
@@ -26,8 +25,10 @@ Windows and Linux compatibility.
   connection failures, and temporary file cleanup.
 - `helpers/`: loopback HTTP mock and isolated test harness.
 - `fixtures/images/`: synthetic images and deliberate invalid inputs.
-- `fixtures/fixture-adapter.js`: a test-only second destination, registered only in an isolated test copy. No production registration or locale files.
+- `fixtures/fixture-adapter.js`: a test-only additional destination, registered only in an isolated test copy. No production registration or locale files.
 - Generic adapter tests cover schema validation, a mock DOM exercising the real shared scripts, switching, and the four GPS policy combinations. The mock DOM is not a real browser or CSP test.
+
+WordPress tests cover authentication, permissions, tags, categories, pagination, original image preservation, draft/publication, errors, and configuration and submission through the shared UI/API.
 
 Security tests cover Host, mutation request headers, response headers, multipart fields, configuration limits, metadata, destination policy, pagination, and stale upload cleanup.
 
@@ -39,11 +40,11 @@ fresh settings file, and a temporary upload directory. It uses the installed
 `.env`, `data/data.json`, or `tmp/` is copied or modified. All mock and API
 listeners bind to `127.0.0.1` on automatically assigned ports. Tests use dummy
 credentials, check requests at the mock, and clean up the test directory and
-listeners when finished. No real issues are created. Local loopback networking
+listeners when finished. No real issues or posts are created. Local loopback networking
 and writable OS temporary storage are required.
 
-The mock is not a Redmine installation. It verifies the client-side HTTP
-contract and error handling, not the compatibility of every Redmine version.
+The mocks are not actual Redmine or WordPress installations. It verifies the client-side HTTP
+contract and error handling, not the compatibility of every destination version.
 Expected error logs (401, 403, 503, connection reset, 422) are normal in error
 cases. A test passes only when its assertions and cleanup checks pass.
 
@@ -78,6 +79,8 @@ HEIF-family fixtures were decoded with libheif during creation. No image
 converter is needed to run the tests.
 
 ## What remains manual
+
+After adding WordPress to revision 3, all 78 tests passed on AlmaLinux 9. Live Redmine and WordPress photo submissions, WordPress draft creation, and adapter switching, saving and category retrieval on the deployment were verified. Live publication mode and exhaustive format/environment coverage remain unverified.
 
 Browser display and camera capture, real smartphone GPS capture, actual Redmine
 versions, real server configuration, proxy limits, and external access must be

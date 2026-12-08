@@ -2,13 +2,13 @@
 
 [日本語](INSTALL.ja.md) | [Adapter development specification](ADAPTER.md)
 
-PT-Done (Photo, Tap, Done) is a Node.js application for submitting photos. This guide describes a fresh installation on a Linux server. Redmine is the currently implemented destination adapter. Apache and Tailscale are optional deployment components, not runtime dependencies of PT-Done itself.
+PT-Done (Photo, Tap, Done) is a Node.js application for submitting photos. This guide describes a fresh installation on a Linux server. Redmine and WordPress are included destination adapters. Apache and Tailscale are optional deployment components, not runtime dependencies of PT-Done itself.
 
 ## 1. Requirements and privilege levels
 
 - Node.js 24 LTS is recommended. The existing deployment was verified with Node.js 24.22.1 and npm 11.19.1. The minimum supported Node.js version has not yet been established.
 - npm, a complete source tree including `package.json` and `package-lock.json`, and writable data and temporary directories are required. Git is necessary only when obtaining the source through Git.
-- Enable the Redmine REST API and obtain an API key with permission to access the destination project, create issues, and attach files.
+- For Redmine, enable the REST API and obtain an authorized API key. For WordPress, prepare an HTTPS site and authorized Application Password. Both destinations are not required.
 - The default listening address is `127.0.0.1:14780`. For remote access, use an authenticated or access-controlled HTTPS reverse proxy or an equivalent mechanism.
 
 | Task | Root (direct login or su) | User with sudo | Unprivileged user |
@@ -170,9 +170,9 @@ PORT=14780
 # REDMINE_ALLOWED_URLS=https://redmine.example.net/redmine
 ```
 
-Allowed Host values default to the loopback addresses and the listening port. If your proxy preserves the public Host, add the exact forwarded Host (including the port when present) to `ALLOWED_HOSTS`. To pin the destination, set `REDMINE_ALLOWED_URLS` to the Redmine base URL. See [SECURITY.md](SECURITY.md).
+Allowed Host values default to the loopback addresses and the listening port. If your proxy preserves the public Host, add the exact forwarded Host (including the port when present) to `ALLOWED_HOSTS`. To pin the destination, set `REDMINE_ALLOWED_URLS` or `WORDPRESS_ALLOWED_URLS` to the corresponding base URL. See [SECURITY.md](SECURITY.md).
 
-Register the API key through the browser settings page, not in `.env`. It is stored in `data/data.json`. When migrating existing settings, copy `data.json` securely and set the correct ownership and permissions. Do not publish or commit `data/`, `tmp/`, `.env`, or `node_modules/`.
+Register destination credentials through the browser settings page, not in `.env`. It is stored in `data/data.json`. When migrating existing settings, copy `data.json` securely and set the correct ownership and permissions. Do not publish or commit `data/`, `tmp/`, `.env`, or `node_modules/`.
 
 The runtime account must be able to write to `data/` and `tmp/`. For an unprivileged deployment, use your own account. For a system-wide deployment, configure permissions in section 5.1 before starting the service. To test an unprivileged deployment in the foreground:
 
@@ -187,7 +187,7 @@ curl -fsS http://127.0.0.1:14780/api/health
 curl -fsS http://127.0.0.1:14780/api/locales
 ```
 
-The expected health response is `{"application":"PT-Done","status":"ok"}`. This confirms application startup, not Redmine connectivity. Stop the foreground process with Ctrl+C before starting a persistent service.
+The expected health response is `{"application":"PT-Done","status":"ok"}`. This confirms application startup, not destination connectivity. Stop the foreground process with Ctrl+C before starting a persistent service.
 
 ## 5. Running as a service
 
@@ -348,11 +348,13 @@ location /post/ {
 
 After `nginx -t` succeeds, reload using `systemctl reload nginx` with administrative privileges. Preserve the trailing slash in `/post/` in both examples. The proxy strips the `/post/` prefix before forwarding so that the application's relative URLs work correctly.
 
-## 7. Redmine configuration and verification
+## 7. Destination configuration and verification
 
 Open `http://127.0.0.1:14780/` for local testing, or `https://<your-host>/post/` for an HTTPS deployment. Localhost on one computer is not directly accessible from another device. If SSH login is permitted, you can also create a local test tunnel with `ssh -L 14780:127.0.0.1:14780 user@server`.
 
-1. Open Connection settings on the settings page and enter the Redmine base URL (for example `https://example.org/redmine`) and API key.
+### 7.1 Redmine
+
+1. Select Redmine in Settings, open Connection settings and enter the Redmine base URL (for example `https://example.org/redmine`) and API key.
 2. Test the connection and retrieve the project list. Select a project, tracker, and optional title prefix. Set the maximum attachment size to match Redmine and proxy limits, then save.
 3. On the submission page, select a category if available, capture or select a photo, review Exif information, and submit.
 4. Verify the created issue, description, category, and attachment. Confirm that the settings remain after restarting PT-Done.
@@ -360,6 +362,19 @@ Open `http://127.0.0.1:14780/` for local testing, or `https://<your-host>/post/`
 The title prefix is limited to 239 UTF-16 code units with no control or format characters. The attachment setting is capped at 1024 MiB; correct any out-of-range legacy values in the settings page.
 
 The application's capacity setting is labeled MB, but the implementation uses 1 MB = 1,048,576 bytes. Leave extra room in proxy request limits for multipart overhead. Redmine's attachment limit must also be satisfied independently.
+
+### 7.2 WordPress
+
+1. Create an Application Password in the WordPress user profile. This is not the regular login password.
+2. Select WordPress in Settings, enter the HTTPS site base URL (before `/wp-json/`), username and Application Password; check the connection and load options.
+3. Select existing tags if needed, choose the post status (default: draft), and save.
+4. Confirm the blog name on the submission page, optionally choose a category and submit a photo. Check the post and media in WordPress administration.
+
+Draft posts do not guarantee private media. See the [WordPress adapter guide](../adapters/wordpress/README.md) for details.
+
+### 7.3 Switching
+
+Select an adapter in Settings and save successfully to activate it. Saved adapter-specific settings are retained. Title prefix and maximum upload size are shared. Reload submission pages in other tabs or devices, and ensure the size limit fits the new destination.
 
 ## 8. Updates and troubleshooting
 
@@ -372,10 +387,10 @@ Before updating, stop the service and back up `data/data.json` and `.env` (if pr
 | `EADDRINUSE` | Port 14780 conflict or duplicate process |
 | systemd `203/EXEC` | Absolute Node.js path and executable permissions |
 | `Failed to connect to bus` | Availability of a systemd user session |
-| 403 | Proxy authentication, IP restrictions, `X-PT-Done` header, Fetch Metadata, Redmine permissions |
+| 403 | Proxy authentication, IP restrictions, `X-PT-Done` header, Fetch Metadata, destination permissions |
 | 421 | Forwarded Host does not match `ALLOWED_HOSTS` |
-| 413 | PT-Done, proxy, and Redmine upload limits |
-| 502 / 503 | Service status, proxy connection, Redmine URL/key, logs |
+| 413 | PT-Done, proxy, and destination upload limits |
+| 502 / 503 | Service status, proxy connection, destination URL/credentials, permissions, logs |
 | Settings lost after restart | data.json location, ownership, accidental overwrite during update |
 
 To restart or stop, use `systemctl restart pt-done` / `systemctl stop pt-done` (root), the same commands prefixed with `sudo` (sudo-enabled user), or `systemctl --user restart pt-done` / `systemctl --user stop pt-done` (unprivileged user).

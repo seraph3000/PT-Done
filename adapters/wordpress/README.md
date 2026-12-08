@@ -1,8 +1,8 @@
-# WordPress adapter (validation implementation)
+# WordPress adapter
 
 [日本語](README.ja.md)
 
-An implementation of the PT-Done adapter contract, second edition revision 3. It requires no modifications to the shared UI, settings API, locale dictionaries, persistence or Redmine adapter. Only explicit registration in `adapters/index.js` is required. This is a reference implementation pending validation against an actual WordPress installation, not a claim of official support.
+An implementation of the PT-Done adapter contract, second edition revision 3. It requires no modifications to the shared UI, settings API, locale dictionaries, persistence or Redmine adapter. Only explicit registration in `adapters/index.js` is required. Live photo submission and draft creation have been verified on WordPress; this does not guarantee compatibility with every installation.
 
 ## Configuration
 
@@ -12,6 +12,37 @@ An implementation of the PT-Done adapter contract, second edition revision 3. It
 - Select WordPress in settings, enter URL, username and Application Password, and test the connection. Optionally select existing tags (multiple allowed), choose draft or publish, configure GPS description inclusion and save. New tags are not created.
 - The site name and categories are retrieved on save. Category selection on the submission page is optional; if omitted, WordPress chooses its default category. Save settings again to refresh cached taxonomy data.
 - Draft is the default. Publication requires an explicit selection. **Uploaded media may be publicly accessible even when its post is a draft.** Disabling GPS in the description does not strip GPS from the original file. Check destination-side visibility and metadata processing before uploading sensitive originals.
+
+## Creating an Application Password
+
+1. Sign in normally to WordPress administration (`wp-admin`).
+2. Open **Users → Profile** and find **Application Passwords**.
+3. Enter a name such as `PT-Done` and add a new Application Password.
+4. Copy the generated 24-character alphanumeric password into PT-Done's Application Password field. Use the same WordPress login username. The generated secret is shown only once; create a replacement if lost.
+5. Check the connection, choose the required settings and save. Revoke the password in the WordPress profile when it is no longer needed.
+
+## Switching and post status
+
+Select WordPress in Settings, check the connection and save to activate it. To return to Redmine, select it and save. Adapter-specific settings are retained separately; title prefix and maximum upload size are shared. Change tags and post status in WordPress settings and save. They apply to subsequent submissions, not individual photo selections on the submission page.
+
+Draft (the default) creates an unpublished article that can be edited and published later in WordPress administration. Saving Publish makes subsequent posts public. Switching the setting does not modify previous posts. Draft status does not guarantee private media.
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| Invalid settings | HTTPS base URL, no `/wp-json/` suffix, required fields |
+| Connection check or save fails (502) | REST API availability, username, generated and valid Application Password, permissions, TLS certificate and redirects |
+| WordPress returns `401 rest_not_logged_in` | Application Password issued and used instead of ordinary login password; Authorization header reaches WordPress |
+| Submission fails | WordPress/PHP/hosting MIME and upload limits, permissions, any remaining media item |
+
+To test REST authentication independently, use curl (`curl.exe` on Windows); enter the Application Password at the prompt, not on the command line:
+
+```sh
+curl -i --user "your-login" "https://example.test/blog/wp-json/wp/v2/users/me?context=edit&_fields=id,capabilities"
+```
+
+HTTP 200 confirms user authentication; also check the required capabilities. A 401 indicates failed authentication but does not uniquely identify its cause. WordPress **Tools → Site Health** can check Authorization header handling; a successful site-health check does not by itself establish remote client authentication. On a Lolipop-hosted WordPress installation using module-mode PHP, generating the previously missing Application Password resolved authentication, saving and submission without server configuration changes.
 
 ## Operation
 
@@ -31,6 +62,6 @@ This policy does not pin DNS resolutions. Shared HTTP security and access contro
 
 ## Validation
 
-Run `npm test` to exercise existing regression tests, the mock WordPress HTTP server, shared UI mock DOM and integration tests. Before declaring actual WordPress support, verify authentication, permissions, tags/categories, draft/publication, all four GPS cases, image and post rendering, and accepted formats on a dedicated test installation.
+Run `npm test` to exercise existing regression tests, the mock WordPress HTTP server, shared UI mock DOM and integration tests. All 78 tests passed on AlmaLinux 9. Live WordPress authentication, settings saves, photo draft creation and rendering were verified, as were adapter switching, saving and category retrieval on the deployment. Live publication mode, all GPS combinations, all image formats and other WordPress installations remain outside the completed live verification.
 
 Official references: [Authentication](https://developer.wordpress.org/rest-api/using-the-rest-api/authentication/), [Media](https://developer.wordpress.org/rest-api/reference/media/), [Posts](https://developer.wordpress.org/rest-api/reference/posts/), [Pagination](https://developer.wordpress.org/rest-api/using-the-rest-api/pagination/).

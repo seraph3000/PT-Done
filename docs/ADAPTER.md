@@ -2,13 +2,13 @@
 
 English | [日本語](ADAPTER.ja.md)
 
-- Proposed revision: Edition 2, revision 3 (2026-12-08)
-- Target version: v1.0.1 (revised design based on the current implementation; no product version change)
-- Status: **design draft, not implemented**. Approval, implementation, and verification are required before adoption.
-- Current implementation: Redmine only. WordPress is a candidate second implementation, not a supported destination at this time.
+- Specification: Edition 2, revision 3 (2026-12-08)
+- Target version: v1.0.1 (no product version change)
+- Status: **implemented; basic live operation verified**.
+- Included adapters: Redmine and WordPress.
 - Implementation: Node.js / CommonJS
 
-This document defines the shared contract for developers adding destinations. For the implemented v1.0.1 contract, see the [previous specification](https://github.com/seraph3000/PT-Done/blob/v1.0.1/docs/ADAPTER.md). API names, types, and file locations below are proposals for the next implementation, not descriptions of current APIs.
+This document defines the shared contract for developers adding destinations. For the previously released v1.0.1 contract, see the [previous specification](https://github.com/seraph3000/PT-Done/blob/v1.0.1/docs/ADAPTER.md). The following describes the Edition 2 revision 3 contract.
 
 ## 1. Design principles
 
@@ -34,6 +34,9 @@ PT-Done/
 │   ├── redmine/
 │   │   ├── index.js           # Shared contract implementation
 │   │   └── client.js          # REST transport (if separated)
+│   ├── wordpress/
+│   │   ├── index.js
+│   │   └── client.js
 │   └── <id>/
 │       └── index.js           # New adapter entry point
 ├── core/                     # Settings, schema validation, Exif, security, i18n
@@ -59,7 +62,8 @@ Keep the explicit `Map` registry in `adapters/index.js`.
 
 ```javascript
 const registry = new Map([
-    ['redmine', require('./redmine')]
+    ['redmine', require('./redmine')],
+    ['wordpress', require('./wordpress')]
     // Register additional adapters here.
 ]);
 ```
@@ -235,7 +239,7 @@ Destination and classification labels follow the same shared-key or English-text
 
 Preserve shared camera/file selection, preview, clock, prefix, submit button, and result presentation. Do not add a dynamic per-submission form: normally fix destination-specific types and tags in initial settings. The classification label may vary by service.
 
-### 7.2 Proposed next API
+### 7.2 Shared API
 
 All paths are internal Express paths, not proxy prefixes such as `/post/`.
 
@@ -253,7 +257,7 @@ All paths are internal Express paths, not proxy prefixes such as `/post/`.
 
 For connection checks and option requests, explicitly select the registered adapter named in the request, independently of the saved active adapter. Change the active adapter only after a successful PUT. Submit only to the saved active adapter. New UI includes `adapter` in multipart; reject an ID that differs from the saved active ID with HTTP 409 and ask the user to reload settings. This is not arbitrary destination selection. See Section 11 for legacy requests omitting the ID. Full concurrency control for changes within the same adapter is outside this scope; the single-trust-domain deployment assumption remains.
 
-Allow only `photos`, `category_id`, `locale`, and new UI `adapter` in multipart. Adapt limits to the new shape (proposed three text fields, one file, five parts). Reject duplicate, nested, and unknown fields. Validate classification against the active adapter's `getSubmissionContext()`. Success is HTTP 201.
+Allow only `photos`, `category_id`, `locale`, and new UI `adapter` in multipart. Limits are three text fields, one file and five parts. Reject duplicate, nested, and unknown fields. Validate classification against the active adapter's `getSubmissionContext()`. Success is HTTP 201.
 
 ```json
 {"success":true,"id":101,"issue_id":101,"subject":"Travel_20261205_123456","url":"https://example.test/redmine/issues/101"}
@@ -265,7 +269,7 @@ New UI uses `id`; retain `issue_id` as a legacy alias. Shared success messages a
 
 For configuration input errors, throw `Error` with `status = 400` and an allowed translation key in `code`. Keep the shared `{ error, error_code }` shape. Fall back to a safe shared error for unknown keys. Transport errors map to HTTP 502, oversized files to 413, unsupported formats to 415, incomplete settings to 400 or existing internal configuration error 500. Do not pass arbitrary external HTTP statuses or sensitive error bodies through. Never log credentials.
 
-Centralize shared strings and cross-service terms in `public/locales/` for the five locales (`ja`, `en`, `zh-Hans`, `zh-Hant`, `ko`). Candidate common keys include `url`, `username`, `password`, `api_key`, `application_password`, `project`, `tracker`, `blog`, `repository`, `category`, `tag`, `title`, `status`, `draft`, `publish`, `include_gps`, and `gps_original_notice`. Reuse existing keys where possible during implementation.
+Centralize shared strings and cross-service terms in `public/locales/` for the five locales (`ja`, `en`, `zh-Hans`, `zh-Hant`, `ko`). Common terms include `url`, `username`, `password`, `api_key`, `application_password`, `project`, `tracker`, `blog`, `repository`, `category`, `tag`, `title`, `status`, `draft`, `publish`, `include_gps`, and `gps_original_notice`. Reuse existing keys where possible.
 
 Adapter developers only need to reference shared keys. For an unavailable term, supply an English `label` / `help` directly. Additional translations are optional; do not require five translation files or changes to the shared dictionary for an adapter PR. Implement `static translations()` only when providing extra translations, restricted to `adapter.<id>.*`; never override shared dictionaries. Resolve the selected locale first, then English, then the English fallback text. Unknown error keys fall back to a safe shared error. Normally do not translate adapter names, external destination/classification names, filenames, prefixes, or Exif values. Retain all five existing locales.
 
@@ -295,7 +299,7 @@ When OFF, do not output “No GPS information” either. When ON, an image witho
 
 ### 9.1 Redmine and WordPress mapping examples
 
-| Concept | Redmine | WordPress (verification candidate) |
+| Concept | Redmine | WordPress |
 |---|---|---|
 | Connection | URL and API key | Site URL, username, Application Password |
 | Destination display | Project name | Site/blog name |
@@ -309,7 +313,9 @@ Trackers and tags are not semantically identical. Do not make destination select
 
 Redmine retains its REST client. Translate project retrieval into options for `project_id`, and tracker retrieval into options for `tracker_id`. Retain the upload → token → issue creation sequence.
 
-WordPress is expected to use media upload → media ID → post creation. Consider draft as the initial publication state. Verify accepted image types and limits, publication states, tags, metadata, and original-image retention against the actual API separately. This specification does not guarantee WordPress behavior or announce official support.
+WordPress uses media upload → media ID → post creation. The photo is inserted in the body and assigned as featured media. Draft is the default; publication requires explicit selection. Existing tags support multiple selection; category selection is optional at submission. See the [WordPress adapter guide](../adapters/wordpress/README.md) for Application Password setup, image restrictions, and media visibility.
+
+Adding WordPress required only `adapters/wordpress/` and its registry entry in `adapters/index.js` (apart from tests and documentation). No changes to the shared UI, API, settings persistence, shared locales, or Redmine adapter were needed.
 
 ### 9.2 Adding a new adapter
 
@@ -333,7 +339,7 @@ Retain coverage of the v1.0.1 suite (60 cases: 25 unit, 35 integration) as regre
 Additional verification:
 
 - Existing `data.json` supports Redmine settings load/save and submission without losing specific settings.
-- The same shared UI and APIs support at least Redmine and a materially different second adapter (WordPress candidate or test implementation).
+- The same shared UI and APIs support at least Redmine and a materially different second adapter (WordPress; a test fixture is also used).
 - Shared UI contains no adapter-ID branches. Specific forms, optional/absent classification, multiselect, hierarchies, adapter name and destination display work from definitions.
 - Correct handling of unsaved adapter connection checks, switching, failed saves, dependency changes, delayed responses, and submissions from an outdated page.
 - Reject unregistered IDs, invalid definitions, undeclared fields, invalid choices, unsafe secret reuse/disclosure, HTML injection, and disallowed URLs.
@@ -342,25 +348,25 @@ Additional verification:
 - Review the second adapter’s change set and verify that no service-specific changes are required outside its directory, registry entry, and necessary tests and documentation.
 - Run automated tests on Windows and AlmaLinux, and real-browser checks of CSP, settings, photo submission, and proxy access.
 
-Determine final test counts after implementation; do not report unexecuted tests as passing. Official WordPress support requires verification against a real service in addition to mocks.
+After adding WordPress to revision 3, all 78 automated tests passed on AlmaLinux 9. Live Redmine and WordPress photo submissions, WordPress draft creation, and adapter switching, saving, and category retrieval on the deployment were verified. Live publication mode and all image formats have not been verified; distinguish live checks from mock coverage.
 
 ## 11. v1.0.1 compatibility and exclusions
 
 - Retain the existing Redmine storage format, basic installation layout, one-photo/one-record behavior, default 50 MiB limit, and security controls. GPS inclusion in descriptions defaults to OFF (intentional behavior change).
-- Propose isolating legacy `POST /api/settings/projects` and `POST /api/settings/project-options` as Redmine compatibility endpoints. Reject them when Redmine is not active. Shared settings UI does not use them. Keep the outer shape and public keys of legacy GET/PUT settings, and retain the `issue_id` result alias.
-- Propose accepting legacy multipart requests omitting `adapter` only while Redmine is active. New UI always sends the ID. Isolate service-specific compatibility logic from shared code.
+- Isolate legacy `POST /api/settings/projects` and `POST /api/settings/project-options` as Redmine compatibility endpoints. Reject them when Redmine is not active. Shared settings UI does not use them. Keep the outer shape and public keys of legacy GET/PUT settings, and retain the `issue_id` result alias.
+- Accept legacy multipart requests omitting `adapter` only while Redmine is active. New UI always sends the ID. Isolate service-specific compatibility logic from shared code.
 - Do not add dynamic plugin loading, simultaneous submission to multiple services, arbitrary per-submission forms, independent plugin distribution contracts, multiple photos, record management, or retry deduplication in this revision.
 - Automatic discovery of supported formats and size limits through `getCapabilities()` is not a mandatory part of this revision. Adapters validate and document their own limits as needed.
 
-## 12. Decisions to confirm before adoption
+## 12. Implementation and verification scope
 
-This draft specifies directory-based adapters, declarative forms, dependent options via `getFieldOptions()`, shared locales with optional extra translations, default-OFF GPS inclusion in descriptions, and a shared submission context. The names `include_gps` / `includeGps` are implementation proposals. Method/API names, the multiselect type, legacy API compatibility layer, and WordPress draft default require confirmation before implementation. Keep the product version at v1.0.1, distinct from this document’s edition and revision (Edition 2, revision 3).
+Directory-based adapters, declarative forms, dependent options, shared locales with optional extra translations, default-OFF GPS inclusion, and the shared submission context are implemented. `include_gps` / `includeGps`, multiselect, legacy API compatibility, and WordPress draft defaults are also implemented. The product version and specification edition are managed separately.
 
-Current references: v1.0.1 (`3edc543`) [adapter specification](https://github.com/seraph3000/PT-Done/blob/v1.0.1/docs/ADAPTER.md), `adapters/index.js`, `adapters/redmine-submission.js`, `routes/settings.js`, `routes/upload.js`, `public/app.js`, and `public/settings.js`. Unpublished local modifications are outside the review. No source modification, GitHub update, or runtime verification has been performed for this draft.
+Implementation references: the revision 3 shared foundation update and WordPress adapter update. Live verification scope is listed in Section 10.
 
 ## Appendix A. Adapter naming examples (reference)
 
-These examples follow the naming rules in Section 3. This is neither a supported-service list nor a development roadmap, and it does not guarantee operation. Redmine is the only currently implemented adapter. Feasibility depends on each service’s API availability, authentication, terms of use, image submission capabilities, and other requirements; feasibility has not been verified for this table. Developers may freely add other services following the naming rules.
+These examples follow the naming rules in Section 3. This is neither a supported-service list nor a development roadmap, and it does not guarantee operation. Redmine and WordPress are included. Feasibility depends on each service’s API availability, authentication, terms of use, image submission capabilities, and other requirements; feasibility has not been verified for this table. Developers may freely add other services following the naming rules.
 
 | Target system | Adapter ID / directory name | Category |
 |---|---|---|

@@ -1,8 +1,8 @@
-# WordPress アダプター（検証用）
+# WordPress アダプター
 
 [English](README.md)
 
-PT-Done 第2版・改訂3の共通アダプター契約による実装例です。共通UI、設定API、翻訳辞書、設定保存処理、Redmineアダプターには変更を加えません。`adapters/index.js` の明示登録のみ必要です。実WordPressによる検証前の参考実装であり、正式対応やすべての環境での動作を保証するものではありません。
+PT-Done 第2版・改訂3の共通アダプター契約による実装例です。共通UI、設定API、翻訳辞書、設定保存処理、Redmineアダプターには変更を加えません。`adapters/index.js` の明示登録のみ必要です。実WordPressへの写真投稿・下書き作成を確認済みです。すべてのWordPress環境での動作を保証するものではありません。
 
 ## 設定
 
@@ -12,6 +12,37 @@ PT-Done 第2版・改訂3の共通アダプター契約による実装例です�
 - 設定画面でWordPressを選択し、URL・ユーザー名・Application Passwordを入力して接続確認。既存タグを任意で複数選択し、記事の状態（下書き／公開）、GPS本文記載を設定して保存します。タグの新規作成は行いません。
 - ブログ名・カテゴリは保存時に取得します。投稿画面でカテゴリを任意選択できます。未選択時はWordPress側の既定カテゴリに委ねます。タグやカテゴリは設定の再保存で更新されます。
 - 下書きが既定で、公開には明示設定が必要です。**下書きでもアップロードされたメディアファイル自体が公開URLから閲覧可能なことがあります。** GPS本文記載OFFは画像内Exifの削除を意味しません。公開サービスで機密画像や位置情報を含む原本を扱う場合は投稿先側の公開・メタデータ処理設定も確認してください。
+
+## Application Password の発行手順
+
+1. WordPress管理画面（`wp-admin`）へ通常どおりログインします。
+2. 「ユーザー」→「プロフィール」を開き、「アプリケーションパスワード」欄へ移動します。
+3. 新しいアプリケーションパスワード名に `PT-Done` 等を入力し、追加します。
+4. 表示された24文字の英数字のパスワードを控え、PT-DoneのApplication Password欄に入力します。ユーザー名は同じWordPressログイン名です。発行した秘密値は再表示されないため、紛失時は再発行してください。
+5. 接続確認を実行し、必要な設定を選択して保存します。使用を終了する場合はWordPressのプロフィールから発行したパスワードを取り消せます。
+
+## 切り替えと投稿状態
+
+設定画面でWordPressを選択し、接続確認・設定保存を行うとWordPressが有効になります。Redmineに戻す場合も選択後に保存してください。各アダプターの設定は保持されますが、題名プレフィックス・最大添付容量は共通です。タグと記事状態はWordPressの設定画面で変更し保存します。投稿画面で記事状態をその都度指定する方式ではありません。保存済みの状態が次の投稿に適用されます。
+
+下書き（既定）では記事は公開されません。後からWordPress管理画面で編集・公開できます。公開を選択して保存すると、以後の投稿は公開状態で作成されます。切り替えても以前の記事状態は変更しません。下書きはメディアの非公開を保証しない点に注意してください。
+
+## 接続トラブル
+
+| 症状 | 確認点 |
+|---|---|
+| 設定項目が正しくありません | ベースURLがHTTPSか、`/wp-json/` 自体をURL欄に入れていないか、必須項目があるか |
+| 接続確認・設定保存が失敗（502） | REST APIの有効性、ユーザー名、Application Passwordの発行・有効性、権限、HTTPS証明書・リダイレクト |
+| WordPressが `401 rest_not_logged_in` を返す | 通常のログインパスワードを使用していないか、Application Passwordが発行済みか、AuthorizationヘッダーがWordPressへ届くか |
+| 投稿に失敗 | WordPress/PHP/ホスティング側の容量・MIME制限、権限、メディアライブラリに残った画像を確認 |
+
+管理者がREST認証を単独で切り分ける例（`curl.exe` はWindowsの場合。秘密値はコマンドに含めず、入力を求められたときにApplication Passwordを入力）：
+
+```sh
+curl -i --user "your-login" "https://example.test/blog/wp-json/wp/v2/users/me?context=edit&_fields=id,capabilities"
+```
+
+HTTP 200ならユーザー認証は成立しています。必要なcapabilitiesも確認してください。401は認証未成立を示し、原因を一意に特定するものではありません。WordPressの「ツール」→「サイトヘルス」でAuthorizationヘッダーの状態も確認できます。サイトヘルスの結果だけで外部クライアントからの認証成功は保証されません。ロリポップのPHPモジュール版環境では、未発行だったApplication Passwordを発行することで認証・保存・投稿が成功しました。サーバー設定変更は不要でした。
 
 ## 動作
 
@@ -31,6 +62,6 @@ WORDPRESS_ALLOWED_URLS=https://example.test/blog
 
 ## 検証
 
-`npm test` で既存テストとWordPress用の模擬HTTPサーバー、共通UIの模擬DOM、結合テストを実行してください。実WordPressでは専用の検証サイトで認証、権限、タグ・カテゴリ、下書きと公開、GPSの4条件、画像と記事の表示、実対応形式を確認してから正式対応とします。
+`npm test` で既存テストとWordPress用の模擬HTTPサーバー、共通UIの模擬DOM、結合テストを実行してください。AlmaLinux 9で全78件PASS。実WordPressで認証・設定保存・写真付き下書き記事の作成と表示を確認し、配備後のアダプター切替・保存・カテゴリ取得も確認済みです。公開モード、GPSの全条件、全画像形式、すべてのWordPress環境での実機検証は未完了です。
 
 公式資料：[Authentication](https://developer.wordpress.org/rest-api/using-the-rest-api/authentication/)、[Media](https://developer.wordpress.org/rest-api/reference/media/)、[Posts](https://developer.wordpress.org/rest-api/reference/posts/)、[Pagination](https://developer.wordpress.org/rest-api/using-the-rest-api/pagination/)。

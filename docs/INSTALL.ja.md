@@ -2,13 +2,13 @@
 
 [English](INSTALL.md) | [アダプター開発仕様](ADAPTER.ja.md)
 
-PT-Done (Photo, Tap, Done) は Node.js で稼働する写真投稿アプリケーションです。本書では Linux サーバーへの新規導入を説明します。Redmine、Apache、Tailscale はそれぞれ投稿先・公開方式の選択肢であり、PT-Done の起動そのものに Apache や Tailscale は必須ではありません。現行の投稿先アダプターは Redmine です。
+PT-Done (Photo, Tap, Done) は Node.js で稼働する写真投稿アプリケーションです。本書では Linux サーバーへの新規導入を説明します。Redmine、Apache、Tailscale はそれぞれ投稿先・公開方式の選択肢であり、PT-Done の起動そのものに Apache や Tailscale は必須ではありません。同梱の投稿先アダプターは Redmine と WordPress です。
 
 ## 1. 動作環境と権限の選択
 
 - Node.js 24 LTS 系を推奨。既存の配備では Node.js 24.22.1 / npm 11.19.1 で稼働を確認しています。最低対応バージョンは未確定です。
 - npm、ソース一式（`package.json` と `package-lock.json` を含む）、書き込み可能なデータ・一時領域が必要です。Git は Git から取得する場合のみ必要です。
-- Redmine REST API を有効にし、対象プロジェクトを参照し、チケットを作成してファイルを添付できる API キーを用意します。
+- Redmineを利用する場合はREST APIと必要な権限のAPIキー、WordPressを利用する場合はHTTPS対応サイトとApplication Passwordを用意します。両方の導入は不要です。
 - 初期設定の待受は `127.0.0.1:14780`。外部アクセスには認証・アクセス制限付き HTTPS リバースプロキシ等を用意してください。
 
 | 作業 | root（直接または su） | sudo が使えるユーザー | 一般ユーザー（管理権限なし） |
@@ -170,9 +170,9 @@ PORT=14780
 # REDMINE_ALLOWED_URLS=https://redmine.example.net/redmine
 ```
 
-許可 Host の既定値はループバックアドレスとポートの組み合わせです。プロキシが公開 Host を転送する場合は `ALLOWED_HOSTS` に実際に届く Host（必要ならポートを含む）を追加します。接続先を固定する場合は `REDMINE_ALLOWED_URLS` に Redmine のベース URL を指定します。詳細は [SECURITY.ja.md](SECURITY.ja.md) を参照してください。
+許可 Host の既定値はループバックアドレスとポートの組み合わせです。プロキシが公開 Host を転送する場合は `ALLOWED_HOSTS` に実際に届く Host（必要ならポートを含む）を追加します。接続先を固定する場合は `REDMINE_ALLOWED_URLS` または `WORDPRESS_ALLOWED_URLS` に対応するベースURLを指定します。詳細は [SECURITY.ja.md](SECURITY.ja.md) を参照してください。
 
-API キーは `.env` ではなくブラウザの設定画面から登録し、`data/data.json` に保存されます。既存の設定を移行する場合は `data.json` を安全にコピーして所有者・モードを設定します。`data/`、`tmp/`、`.env`、`node_modules/` は公開・Git 登録しないでください。
+認証情報は `.env` ではなくブラウザの設定画面から登録し、`data/data.json` に保存されます。既存の設定を移行する場合は `data.json` を安全にコピーして所有者・モードを設定します。`data/`、`tmp/`、`.env`、`node_modules/` は公開・Git 登録しないでください。
 
 起動ユーザーに `data/` と `tmp/` の書き込み権限が必要です。一般ユーザー方式ではそのユーザーのまま、システム方式では 5.1 の権限設定後にサービスを起動します。一般ユーザー方式の試験起動：
 
@@ -187,7 +187,7 @@ curl -fsS http://127.0.0.1:14780/api/health
 curl -fsS http://127.0.0.1:14780/api/locales
 ```
 
-ヘルスチェックの期待値：`{"application":"PT-Done","status":"ok"}`。これは起動確認であり Redmine への接続成功を保証しません。試験起動は Ctrl+C で終了してから常駐化してください。
+ヘルスチェックの期待値：`{"application":"PT-Done","status":"ok"}`。これは起動確認であり 投稿先への接続成功を保証しません。試験起動は Ctrl+C で終了してから常駐化してください。
 
 ## 5. 常駐化
 
@@ -348,11 +348,13 @@ location /post/ {
 
 `nginx -t` が成功したら管理権限で `systemctl reload nginx`。両例とも `/post/` の末尾のスラッシュを維持します。アプリの相対 URL と整合するよう、バックエンドへは `/post/` を除いたパスを渡します。
 
-## 7. Redmine 設定と動作確認
+## 7. 投稿先の設定と動作確認
 
 ローカル試験は `http://127.0.0.1:14780/`、HTTPS 配備時は `https://<your-host>/post/` を開きます。別端末から localhost に直接アクセスはできません。SSH ログインが許可された環境では試験用に `ssh -L 14780:127.0.0.1:14780 user@server` で手元の端末に転送する方法もあります。
 
-1. 設定画面の接続設定を開き、Redmine 本体 URL（例 `https://example.org/redmine`）と API キーを入力。
+### 7.1 Redmine
+
+1. 設定画面でRedmineを選択し、接続設定を開き、Redmine 本体 URL（例 `https://example.org/redmine`）と API キーを入力。
 2. 接続確認・一覧取得を実行し、プロジェクト、トラッカー、任意のプレフィックスを選択。最大添付容量は Redmine とプロキシの制限に合わせて保存。
 3. 投稿画面でカテゴリ（存在する場合）を選び、写真を撮影または選択。Exif を確認して投稿。
 4. 作成されたチケット、説明欄、カテゴリ、添付を確認。再起動後も設定が維持されることを確認。
@@ -360,6 +362,19 @@ location /post/ {
 プレフィックスは UTF-16 コード単位で最大239、制御文字・書式制御文字は禁止。添付容量の設定上限は1024 MiBで、旧設定が範囲外の場合は設定画面から変更します。
 
 PT-Done の容量設定は MB 表記ですが実装上は 1 MB = 1,048,576 バイトです。プロキシはファイル以外の multipart データも受信するため余裕を設けます。Redmine 側の添付制限も別途満たす必要があります。
+
+### 7.2 WordPress
+
+1. WordPressのユーザープロフィールでApplication Passwordを発行します。通常のログインパスワードとは別です。
+2. 設定画面でWordPressを選択し、HTTPSのサイトURL（`/wp-json/` の手前まで）、ユーザー名、Application Passwordを入力して接続確認・一覧取得を行います。
+3. 必要に応じて既存タグを選び、記事状態（既定は下書き）を指定して保存します。
+4. 投稿画面のブログ名を確認し、カテゴリを任意選択して写真を投稿します。管理画面で記事・メディアを確認します。
+
+下書き記事でもメディアが直接URLで閲覧できる場合があります。詳細は[WordPress アダプター説明](../adapters/wordpress/README.ja.md)を参照してください。
+
+### 7.3 切り替え
+
+設定画面でアダプターを選択し、保存が成功すると投稿先が切り替わります。各アダプター固有の保存設定は維持されます。プレフィックスと最大添付容量は共通です。別端末・別タブの投稿画面は再読み込みしてください。容量上限は切り替え先の制限にも合わせてください。
 
 ## 8. 更新・トラブルシューティング
 
@@ -372,10 +387,10 @@ PT-Done の容量設定は MB 表記ですが実装上は 1 MB = 1,048,576 バ�
 | `EADDRINUSE` | 14780 番ポートの競合、二重起動 |
 | systemd `203/EXEC` | Node.js の絶対パスと実行権限 |
 | `Failed to connect to bus` | ユーザー systemd セッションの有無 |
-| 403 | プロキシの認証・IP 制限、`X-PT-Done` ヘッダー、Fetch Metadata、Redmine の権限 |
+| 403 | プロキシの認証・IP 制限、`X-PT-Done` ヘッダー、Fetch Metadata、投稿先の権限 |
 | 421 | 転送された Host と `ALLOWED_HOSTS` の不一致 |
-| 413 | PT-Done、プロキシ、Redmine の容量上限 |
-| 502 / 503 | サービス稼働、プロキシ接続、Redmine URL・キー、ログ |
+| 413 | PT-Done、プロキシ、投稿先の容量上限 |
+| 502 / 503 | サービス稼働、プロキシ接続、投稿先URL・認証情報・権限、ログ |
 | 再起動後に設定が消える | data.json の保存先・所有者、更新時の上書き |
 
 再起動・停止には方式に応じて `systemctl restart pt-done` / `systemctl stop pt-done`（root）、各コマンドに `sudo` を付ける方法（sudo）、`systemctl --user restart pt-done` / `systemctl --user stop pt-done`（一般ユーザー）を使用します。
