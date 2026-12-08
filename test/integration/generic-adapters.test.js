@@ -6,7 +6,7 @@ const { createHarness,fixture } = require('../helpers/harness');
 const { getTranslator } = require('../../core/i18n');
 test('generic discovery and selection keep old settings until successful save; second adapter needs only registration',async t=>{
     const h=await createHarness(t,{secondAdapter:true});
-    const list=await h.request('adapters');assert.equal(list.status,200);assert.deepEqual(list.body.adapters.map(a=>a.id),['redmine','fixture-service']);
+    const list=await h.request('adapters');assert.equal(list.status,200);assert.deepEqual(list.body.adapters.map(a=>a.id),['redmine','fixture-service','wordpress']);
     const before=h.settings.loadSettings();
     assert.equal(Object.hasOwn(before.adapters,'fixture-service'),false);
     const secondCheck=await h.json('settings/check-connection','POST',{adapter:'fixture-service',input:{channel:'notes'}});assert.equal(secondCheck.status,200);

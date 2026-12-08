@@ -97,3 +97,22 @@ test('shared submission UI uses adapter name, optional classification and generi
     assert.equal(posted.get('adapter'),'fixture-service');assert.equal(posted.has('category_id'),false);
     assert.match(b.$('message').textContent,/record-1/);assert.equal(b.$('message').className,'success');
 });
+
+test('unchanged shared settings UI builds WordPress fields, loads tags and saves its own configuration',async()=>{
+    const settings=publicSettings(stored);let saved;
+    const b=browser('settings.js',async(url,opts)=>{
+        const body=opts.body&&JSON.parse(opts.body);
+        if(url.endsWith('/adapters'))return reply(catalog);
+        if(url.endsWith('/check-connection'))return reply({success:true});
+        if(url.endsWith('/field-options'))return reply({options:body.field==='project_id'?[{value:'19',label:'Project'}]:body.field==='tracker_id'?[{value:'4',label:'TODO'}]:[{value:'5',label:'Photo'},{value:'6',label:'Trip'}]});
+        if(opts.method==='PUT'){saved=body;return reply(settings);}return reply(settings);
+    });
+    await until(()=>!b.eval('busy')&&b.eval('initialized'));
+    b.$('adapter').value='wordpress';b.$('adapter').fire('change');await until(()=>!b.eval('busy'));
+    assert.equal(b.eval("controls.has('project_id')"),false);assert.equal(b.eval("value(controls.get('post_status'))"),'draft');assert.equal(b.eval("value(controls.get('include_gps'))"),false);
+    b.eval("for(const [k,v] of Object.entries({url:'https://example.test/blog',username:'fixture-user',application_password:'fixture-password'})){controls.get(k).el.value=v;controls.get(k).el.fire('input')}");
+    await b.$('refresh-button').fire('click');await until(()=>!b.eval('busy'));
+    assert.equal(b.eval("controls.get('tags').el.options.length"),2);
+    b.eval("setValue(controls.get('tags'),['5','6'])");b.$('settings-form').fire('submit');await until(()=>!b.eval('busy'));
+    assert.equal(saved.adapter,'wordpress');assert.deepEqual(saved.adapters.wordpress,{url:'https://example.test/blog',username:'fixture-user',application_password:'fixture-password',post_status:'draft',tags:['5','6'],include_gps:false});assert.deepEqual(b.nav,['./']);
+});

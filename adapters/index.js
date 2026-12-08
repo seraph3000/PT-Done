@@ -1,7 +1,8 @@
 'use strict';
 const contract = require('../core/adapter-contract');
 const registry = new Map([
-    ['redmine', require('./redmine')]
+    ['redmine', require('./redmine')],
+    ['wordpress', require('./wordpress')]
 ]);
 const definitions = new Map([...registry].map(([id, Adapter]) => [id, contract.definition(id, Adapter)]));
 function getDefinition(name) {
