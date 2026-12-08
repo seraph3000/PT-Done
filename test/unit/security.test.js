@@ -6,8 +6,8 @@ const path = require('node:path');
 const os = require('node:os');
 const { validPrefix, uploadBytes } = require('../../core/limits');
 const { cleanStaleUploads } = require('../../core/temp');
-const Redmine = require('../../adapters/redmine');
-const Submission = require('../../adapters/redmine-submission');
+const Redmine = require('../../adapters/redmine/client');
+const Submission = require('../../adapters/redmine');
 const { installSecurity } = require('../../core/security');
 
 test('prefix and upload configuration bounds, including byte boundary', () => {

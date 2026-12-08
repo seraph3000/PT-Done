@@ -18,6 +18,8 @@ let maxBytes = 0;
 let selectionId = 0;
 let locale = 'en';
 let t = key => key;
+let translate = key => key;
+const label = (item, fallback) => { const v = item?.labelKey ? t(item.labelKey) : ''; return v && v !== item.labelKey ? v : item?.label || fallback; };
 const allowedExtensions = ['jpg', 'jpeg', 'png', 'heic', 'heif', 'webp', 'avif'];
 
 function updateClock() {
@@ -72,27 +74,35 @@ function updateFileCount() {
 }
 async function loadSettings() {
     try {
-        const response = await fetch('./api/settings', { cache: 'no-store' });
+        const response = await fetch('./api/submission-context', { cache: 'no-store' });
         if (!response.ok) throw new Error(t('settings_load_failed'));
         settings = await response.json();
-        if (settings.adapter !== 'redmine') throw new Error(t('unsupported_destination'));
-        const config = settings.adapters.redmine;
-        ui.destination.textContent = config.project_name || t('not_configured');
+        const catalogResponse = await fetch('./api/adapters', { cache: 'no-store' });
+        if (!catalogResponse.ok) throw new Error(t('settings_load_failed'));
+        const catalog = await catalogResponse.json();
+        const definition = catalog.adapters.find(a => a.id === settings.adapter.id);
+        if (!definition) throw new Error(t('unsupported_destination'));
+        t = (key, params) => translate(key, params, definition.translations);
+        $('adapter-name').textContent = settings.adapter.name;
+        $('destination-label').textContent = label(settings.destination, t('destination'));
+        ui.destination.textContent = settings.destination?.name || (settings.configured ? t('none') : t('not_configured'));
         ui.prefix.textContent = settings.common.prefix || t('none');
         maxFiles = settings.upload.max_files;
         maxBytes = Math.floor(Number(settings.upload.max_file_size_mb) * 1024 * 1024);
-        if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) throw new Error(t('invalid_size_config'));
+        if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0 || maxBytes > 1024 * 1024 * 1024) throw new Error(t('invalid_size_config'));
         ui.maxSize.textContent = t('max_size', { size: settings.upload.max_file_size_mb });
         updateFileCount();
         ui.category.replaceChildren();
-        const categories = config.categories || [];
+        const categories = settings.category?.options || [];
+        $('category-panel').hidden = !settings.category;
+        $('category-label').textContent = label(settings.category, t('category'));
         if (!categories.length) {
             ui.category.add(new Option(t('no_category'), ''));
         } else {
             ui.category.add(new Option(t('select_option'), ''));
             for (const category of categories) ui.category.add(new Option(category.name, category.id));
         }
-        ready = Boolean(config.url && config.project_id && config.tracker_id && config.api_key_set);
+        ready = settings.configured === true;
         if (!ready) showMessage(t('settings_incomplete'), 'error');
     } catch (error) {
         ready = false;
@@ -202,8 +212,7 @@ function clearPhoto() {
 }
 async function submitPhoto() {
     if (!selectedFile || submitting || !ready) return;
-    const config = settings.adapters.redmine;
-    if ((config.categories || []).length && !ui.category.value) return showMessage(t('category_required'), 'error');
+    if (settings.category?.required && !ui.category.value) return showMessage(t('category_required'), 'error');
     submitting = true;
     clearMessage();
     updateButtons();
@@ -212,15 +221,16 @@ async function submitPhoto() {
         formData.append('photos', selectedFile, selectedFile.name);
         if (ui.category.value) formData.append('category_id', ui.category.value);
         formData.append('locale', locale);
+        formData.append('adapter', settings.adapter.id);
         let response;
         try { response = await fetch('./api/upload', { method: 'POST', headers: { 'X-PT-Done': '1' }, body: formData }); }
         catch { return showMessage(t('network_error'), 'error'); }
         const result = await response.json().catch(() => null);
         if (!response.ok || !result?.success) {
-            return showMessage(result?.error_code ? t(result.error_code) : t('upload_failed'), 'error');
+            return showMessage(result?.error_code ? (t(result.error_code) === result.error_code ? t('upload_failed') : t(result.error_code)) : t('upload_failed'), 'error');
         }
         clearPhoto();
-        showMessage(t('upload_complete', { id: result.issue_id }), 'success', result.url);
+        showMessage(t('upload_complete', { id: result.id }), 'success', result.url);
     } catch { showMessage(t('upload_failed'), 'error'); }
     finally { submitting = false; updateButtons(); }
 }
@@ -232,7 +242,8 @@ ui.removeButton.addEventListener('click', () => { clearPhoto(); clearMessage(); 
 ui.submitButton.addEventListener('click', submitPhoto);
 PTDLanguage.initialize().then(language => {
     locale = language.locale;
-    t = language.t;
+    translate = language.t;
+    t = translate;
     updateClock();
     setInterval(updateClock, 1000);
     updateFileCount();

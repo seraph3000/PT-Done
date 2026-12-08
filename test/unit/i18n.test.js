@@ -117,7 +117,7 @@ test('metadata translation preserves subjects and source values', async () => {
     });
     const { createMetadata } = moduleObject.exports;
     for (const locale of base) {
-        const data = await createMetadata(__filename, 'TEST', { locale });
+        const data = await createMetadata(__filename, 'TEST', { locale, includeGps: true });
         const { t } = getTranslator(locale);
         assert.equal(data.subject, 'TEST_20260102_030405');
         assert.ok(data.description.includes(`${t('capture_date')}: 2026-01-02 03:04:05`));
@@ -146,4 +146,18 @@ test('metadata normalizes untrusted camera text and rejects invalid numeric valu
     assert.match(camera, /X{256}$/);
     assert.doesNotMatch(camera, /X{257}/);
     for (const key of ['camera_settings', 'resolution', 'latitude']) assert.ok(!result.description.includes(`${t(key)}:`));
+});
+
+test('GPS output uses all four policy combinations and recognizes zero coordinates', async () => {
+    const file = path.join(ROOT,'core','exif.js'), localRequire = createRequire(file);
+    let fake = {}; const m = {exports:{}};
+    vm.runInNewContext(source('core/exif.js'),{module:m,Date,require:name=>name==='exifr'?{parse:async()=>fake}:localRequire(name)});
+    const {createMetadata}=m.exports;
+    for(const locale of base) for(const present of [false,true]) for(const includeGps of [false,true]) {
+        fake=present?{latitude:0,longitude:0,GPSAltitude:12.5}:{};
+        const {description}=await createMetadata(__filename,'',{locale,includeGps}); const {t}=getTranslator(locale);
+        assert.equal(description.includes(`${t('latitude')}: 0.000000`),present&&includeGps);
+        assert.equal(description.includes(t('gps_no_info')),!present&&includeGps);
+    }
+    fake={latitude:0,longitude:0}; assert.ok(!(await createMetadata(__filename)).description.includes(getTranslator('ja').t('latitude')));
 });

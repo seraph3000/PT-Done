@@ -2,71 +2,79 @@
 
 English | [日本語](ADAPTER.ja.md)
 
-- Scope: adapter refactoring implemented on 2026-12-05 (initial release preparation)
-- Implemented destination: Redmine
+- Proposed revision: Edition 2, revision 3 (2026-12-08)
+- Target version: v1.0.1 (revised design based on the current implementation; no product version change)
+- Status: **design draft, not implemented**. Approval, implementation, and verification are required before adoption.
+- Current implementation: Redmine only. WordPress is a candidate second implementation, not a supported destination at this time.
 - Implementation: Node.js / CommonJS
 
-This document defines the interface for developers adding new submission destinations. Installation and end-user instructions are outside its scope. The implementation date is used because a release version has not yet been assigned.
+This document defines the shared contract for developers adding destinations. For the implemented v1.0.1 contract, see the [previous specification](https://github.com/seraph3000/PT-Done/blob/v1.0.1/docs/ADAPTER.md). API names, types, and file locations below are proposals for the next implementation, not descriptions of current APIs.
 
 ## 1. Design principles
 
-PT-Done is a dedicated photo submission application. Shared code handles file reception and validation, Exif/GPS extraction, subject and description generation, and configuration storage. Adapters handle destination-specific authentication, data conversion, and API calls.
+PT-Done is a shared frontend and dedicated photo submission foundation. Redmine is its first adapter, not a prerequisite of the application.
 
-- The initial release accepts one photo per submission and creates one record. Internally, `files` is an array to accommodate future multi-photo support.
-- Transfer the original image without editing, compression, or resizing.
-- Do not call the destination API directly from the browser. Adapters run on the server.
-- Leave photo storage, management, editing, and deletion to the destination.
+- Preserve Photo. Tap. Done. Each submission sends one photo and creates one destination record. Keep `files` as an internal array.
+- Use shared submission and settings pages. Display the active adapter name on both pages and allow adapter selection on the settings page.
+- Adapters own connection information, destination-specific settings, labels, options, dependencies, authentication, data conversion, and API communication.
+- Do not introduce service-specific branches such as `adapter === 'redmine'` in shared UI, routes, or settings processing. Adding an adapter must not require changes to shared HTML, JavaScript, CSS, or shared translation dictionaries.
+- Keep adapter additions and modifications within the respective adapter directory wherever possible. Minimize changes to the application itself, such as adding a registry entry; if a shared-foundation change is unavoidable, explain why and consider it separately. Reduce developer effort, learning costs, and maintenance burden. Do not require translation files or shared page changes.
+- Shared code owns photo reception, format/size validation, Exif/GPS extraction, subject/description generation, temporary file management, settings persistence, and HTTP security. GPS inclusion in descriptions is controlled per adapter and defaults to OFF. It does not edit, compress, or resize originals or remove their Exif/GPS metadata.
+- Never call destination APIs directly from the browser. Leave photo and record management, editing, and deletion to the destination.
+- Only one destination is active at a time. Simultaneous submissions to multiple services and built-in user management are out of scope.
 
 ## 2. File layout and responsibilities
+
+Proposed layout: one directory per adapter, with `index.js` as its entry point.
 
 ```text
 PT-Done/
 ├── adapters/
-│   ├── index.js               # Explicit registry, factory, public settings
-│   ├── redmine-submission.js  # Redmine implementation of the shared contract
-│   └── redmine.js             # Existing Redmine REST client
-├── core/
-│   ├── settings.js            # Configuration persistence
-│   ├── exif.js                # Metadata, subject, and description generation
-│   ├── security.js            # HTTP security middleware
-│   ├── limits.js              # Input limits
-│   ├── temp.js                # Upload cleanup
-│   └── i18n.js                # Server-side translation
-├── routes/
-│   ├── settings.js            # Settings API
-│   └── upload.js              # Reception, validation, adapter invocation
-├── public/                    # Submission/settings UI and translations
+│   ├── index.js               # Registry, factory, public settings
+│   ├── redmine/
+│   │   ├── index.js           # Shared contract implementation
+│   │   └── client.js          # REST transport (if separated)
+│   └── <id>/
+│       └── index.js           # New adapter entry point
+├── core/                     # Settings, schema validation, Exif, security, i18n
+├── routes/                   # Shared APIs (legacy APIs in a compatibility layer)
+├── public/                   # Shared pages and translations
 ├── data/data.json             # Server-side settings (excluded from Git)
-├── tmp/                       # Temporary submission files
-└── test/                      # Unit and integration tests
+├── tmp/                       # Dedicated temporary files
+└── test/                      # Contract, adapter, and regression tests
 ```
 
-```text
-Browser → Express routes → adapters/index.js
-                         → RedmineSubmissionAdapter
-                           → RedmineAdapter → Redmine REST API
-```
-
-`redmine-submission.js` implements the shared contract. `redmine.js` is the REST transport layer. An adapter for another service does not need to inherit from the Redmine client.
+| Shared foundation | Adapter |
+|---|---|
+| Render settings forms and handle input | Declare fields and dependencies |
+| Validate input structure and persist settings | Authenticate and validate destination-specific values |
+| Render submission page | Supply destination name, classification label and options |
+| Receive photos and generate metadata | Convert data for the destination |
+| Shared APIs and error handling | Communicate with APIs and normalize results |
+| Shared locale dictionaries and resolution | Reference shared keys or supply English labels when needed |
 
 ## 3. Registration and instantiation
 
-`adapters/index.js` registers implementation classes in a `Map`. The registration name must match both `adapter` and the corresponding key under `adapters` in the settings. There is no automatic discovery or dynamic plugin loading.
+Keep the explicit `Map` registry in `adapters/index.js`.
 
 ```javascript
 const registry = new Map([
-    ['redmine', require('./redmine-submission')]
-    // Register additional implementations here.
+    ['redmine', require('./redmine')]
+    // Register additional adapters here.
 ]);
 ```
 
-`createAdapter(settings, name = settings.adapter)` instantiates a registered class using `new Adapter(settings.adapters?.[name] || {})`. An unregistered name throws an Error with `status = 400` and `code = 'settings_incomplete'`. Configuration values are not used as `require()` paths.
+Use unique registration IDs matching `^[a-z][a-z0-9-]*$`. IDs must match the directory name, `adapter`, and `adapters.<name>` keys. Reject unsafe names such as `__proto__`, `prototype`, and `constructor`. Use `Map` and own-property checks. Never use configuration values as `require()` paths.
 
-Export each class through CommonJS `module.exports`. There is no abstract base class; the following method contract defines the interface. Instances are created during route processing, so do not assume that instance state persists across requests.
+Examples: `redmine`, `wordpress`, `github-issues`. Use the official display name (Redmine, WordPress, etc.). Recommended class names are `RedmineAdapter`, `WordPressAdapter`, etc. Recommended external repository name: `pt-done-adapter-<id>`. Internal filenames and layout are flexible; `client.js` and a separate README are not mandatory.
 
-## 4. Configuration data
+Export classes through CommonJS. Static definitions and defaults must be available without network access. Validate definitions at registration. Give instances only their own stored settings; do not assume state persists across requests.
 
-Current Redmine storage format (all values are examples):
+Reject unregistered IDs with HTTP 400. Redmine remains the default selection for a new installation, as a distribution default rather than special handling in UI or shared routes. Obtain default settings from the registered class's `defaultConfig()`.
+
+## 4. Stored and public configuration
+
+Retain the v1.0.1 `data.json` structure and Redmine's stored keys (example values):
 
 ```json
 {
@@ -75,252 +83,323 @@ Current Redmine storage format (all values are examples):
   "upload": { "max_files": 1, "max_file_size_mb": 50 },
   "adapters": {
     "redmine": {
-      "url": "https://example.test/redmine7",
+      "url": "https://example.test/redmine",
       "api_key": "example-key",
       "project_id": 19,
       "project_name": "Travel",
       "tracker_id": 4,
+      "include_gps": false,
       "categories": [{ "id": 8, "name": "Sightseeing" }]
     }
   }
 }
 ```
 
-| Field | Responsibility |
-|---|---|
-| `adapter` | Registered name of the active adapter |
-| `common.prefix` | Subject prefix added by shared code (may be empty) |
-| `upload.max_files` | Fixed at 1 in the initial release |
-| `upload.max_file_size_mb` | Per-photo size limit; 1 MB = 1024 × 1024 bytes |
-| `adapters.<name>` | Persisted adapter-specific configuration |
+Prefix and size remain common settings when changing adapters. Retain settings for inactive adapters. Initialize unsaved registered adapters from their own defaults without persisting them until a successful save. Do not expose unregistered adapter settings or alter unrelated settings.
 
-An adapter receives only its own configuration object. `routes/settings.js` and `core/settings.js` handle shared persistence. `prepareSettings()` returns a validated object and does not write the settings file directly.
+`publicConfig()` returns an explicitly allowlisted copy. Never return secrets; expose boolean presence flags such as `api_key_set` instead. Do not force an adapter's private storage schema on shared UI. Declare UI input keys and secret presence flags in the field definition (Section 5). Field and presence keys must not collide.
 
-`publicSettings(settings)` clones the settings and populates `adapters` with the `publicConfig()` results for registered adapters that have stored configuration. Unregistered adapter configurations are not exposed. Keep credentials out of shared fields and remove them in each adapter's `publicConfig()` implementation.
+Only after `prepareSettings()` succeeds does shared code atomically persist the active adapter and settings. Connection checks, option requests, and changing the selection in the UI do not persist changes. No mandatory migration step is required for v1.0.1 settings. However, a missing `include_gps` is interpreted as OFF; explicitly enable it in settings to retain the previous behavior of including GPS in descriptions.
 
-## 5. Shared adapter interface
+## 5. Declarative settings UI
 
-| Method | Return value | Execution |
-|---|---|---|
-| `publicConfig()` | Public configuration object | Synchronous |
-| `isConfigured()` | boolean | Synchronous |
-| `getCategories()` | Category array | Synchronous |
-| `getDestinations(input = {})` | Destination array | Async |
-| `getOptions(input = {})` | Destination details | Async |
-| `prepareSettings(input = {})` | Validated configuration for persistence | Async |
-| `submit({ files, subject, description, categoryId })` | Normalized submission result | Async |
+### 5.1 Adapter definition
 
-### 5.1 `publicConfig()`
+`static definition()` returns a JSON-serializable definition. This Redmine example does not impose `project_id` or `tracker_id` as universal field names.
 
-Return a copy of the configuration that can be exposed to the browser. Never return credential values. Redmine removes `api_key` and returns `api_key_set: boolean` to indicate whether a key is stored. Remove any other confidential fields used by a new adapter. Do not mutate the stored configuration.
-
-### 5.2 `isConfigured()`
-
-Synchronously indicate whether the settings required for submission are present. This is not a network connectivity check. Redmine checks that `url`, `api_key`, `project_id`, and `tracker_id` are all truthy. If this returns `false`, the upload API returns HTTP 400.
-
-### 5.3 `getCategories()`
-
-Return cached categories. Do not make a remote API request for every ordinary submission.
-
-```javascript
-[{ id: 8, name: 'Sightseeing' }]
-```
-
-For destinations without categories, return `[]`. The current upload route compares IDs as strings. A category is required when the array is nonempty and may be omitted when it is empty. An unknown ID produces HTTP 400. Do not translate category IDs or names.
-
-### 5.4 `getDestinations(input = {})`
-
-Retrieve destinations using the current input or stored connection settings. Redmine checks authentication, retrieves projects, and normalizes them to the following array:
-
-```javascript
-[
-    { id: 1, name: 'Travel', identifier: 'travel', parent: null },
-    { id: 19, name: '2026', identifier: 'travel-2026', parent: { id: 1 } }
-]
-```
-
-The current settings API wraps this in `{ projects: [...] }`. The frontend uses `parent.id` to build the hierarchy. A project with an inaccessible or absent parent is displayed at the root level.
-
-### 5.5 `getOptions(input = {})`
-
-Retrieve details for a selected destination. Redmine converts `input.project_id` to a number, validates it as a positive safe integer, and retrieves trackers and categories.
-
-```javascript
+```json
 {
-    id: 19,
-    name: '2026',
-    identifier: 'travel-2026',
-    trackers: [{ id: 4, name: 'TODO' }],
-    categories: [{ id: 8, name: 'Sightseeing' }]
+  "id": "redmine",
+  "name": "Redmine",
+  "checkConnection": true,
+  "fields": [
+    { "key": "url", "labelKey": "url", "group": "connection", "type": "url", "required": true, "maxLength": 1024 },
+    { "key": "api_key", "labelKey": "api_key", "group": "connection", "type": "password", "required": true, "presenceKey": "api_key_set", "maxLength": 1024, "dependsOn": ["url"] },
+    { "key": "project_id", "labelKey": "project", "group": "destination", "type": "select", "required": true, "optionsSource": "remote", "dependsOn": ["url", "api_key"] },
+    { "key": "tracker_id", "labelKey": "tracker", "group": "destination", "type": "select", "required": true, "optionsSource": "remote", "dependsOn": ["project_id"] },
+    { "key": "include_gps", "labelKey": "include_gps", "helpKey": "gps_original_notice", "group": "destination", "type": "boolean" }
+  ]
 }
 ```
 
-This detail format belongs to the Redmine implementation and current UI; it is not a universal schema for all services.
+| Attribute | Contract |
+|---|---|
+| `id`, `name` | Registry ID and display name |
+| `checkConnection` | Whether to show a connection-check button |
+| `fields` | Fields in display order (may be empty) |
+| `key` | Input/storage key |
+| `labelKey`, `label` | Shared translation key or English display text; provide at least one, and a `label` fallback for a custom key |
+| `helpKey`, `help` | Optional explanatory text: translation key or English text |
+| `group` | `connection` or `destination`; shared UI grouping, not service concepts |
+| `type` | `text`, `url`, `password`, `select`, `multiselect`, `boolean` |
+| `required` | Required input, with saved-secret handling for password fields |
+| `maxLength` | Positive integer limit in UTF-16 code units for text-like fields |
+| `presenceKey` | Required boolean presence flag name for `password` fields |
+| `optionsSource` | Required for selection fields: `static` or `remote` |
+| `options` | Required for `static` selection fields |
+| `dependsOn` | Array of prerequisite field keys; omitted means no dependencies |
 
-### 5.6 `prepareSettings(input = {})`
+Implement only allowlisted types. Do not accept arbitrary HTML, CSS, JavaScript, or API URLs in definitions. At registration validate keys, translations, types, options, and dependencies; reject duplicates, unknown types, missing references, cycles, and unsafe property names. No adapter translation files are required (Section 8). Render `boolean` as a checkbox and accept only JSON booleans; unchecked `false` is a valid value.
 
-Use the submitted input and stored configuration to validate connectivity, permissions, and destination-specific selections, then return a new configuration object for persistence. Redmine checks authentication, retrieves project details, verifies the selected tracker belongs to the project's available trackers, and refreshes the project name and categories. On failure, throw an Error without overwriting the existing settings.
+### 5.2 Options
 
-Redmine connection handling (`connection()`, an internal helper): accept HTTP/HTTPS URLs only, reject user information, query strings, and fragments, and remove trailing slashes. A blank API key preserves the saved key if the normalized URL is unchanged. Changing the URL requires a newly entered key. `connection()` is not part of the seven-method shared contract.
+Use `{ value: string, label: string, parentValue?: string, labelKey?: string }`. `label` is display text or a translation fallback; `labelKey` translates fixed choices; `parentValue` optionally describes a hierarchy.
 
-### 5.7 `submit({ files, subject, description, categoryId = null })`
+```json
+[
+  { "value": "1", "label": "Travel" },
+  { "value": "19", "label": "2026", "parentValue": "1" }
+]
+```
 
-Send the validated files to the destination and return one record result. There is no need to extract Exif or regenerate the subject.
+The adapter converts values to destination-specific types. Shared UI treats values as strings and sends `multiselect` values as duplicate-free string arrays. Option values must be nonempty and unique. Display missing parents at the root; safely resolve or reject cyclic parent links. Display remote names as text without translating them.
 
-Example input:
+Retrieve dynamic choices through `getFieldOptions(fieldKey, input)`. Accept only the selected registered adapter and a declared remote field. Do not let clients choose arbitrary methods or endpoint URLs (the destination URL input itself is validated by the adapter's allowlist policy).
+
+### 5.3 UI behavior
+
+1. Load registered adapters and public settings. Initially select the saved active adapter.
+2. Generate adapter-specific fields from its definition. Never restore secret values; show only whether they are stored.
+3. Show common settings (subject prefix, maximum attachment size) separately from adapter-specific fields.
+4. Where defined, check the connection using current inputs and retrieve required remote options.
+5. When a prerequisite changes, invalidate transitive dependent values and options. Handle secret inputs and saved-secret presence correctly when the destination changes. Restore previous values only if still present in refreshed choices. Discard asynchronous responses that no longer match the selected adapter and inputs.
+6. On save, send common settings and selected adapter inputs for server validation. If saving fails, preserve the previously active adapter and stored settings.
+
+Shared code validates declared types, required fields, lengths, allowed keys, and selection value shapes. The adapter revalidates authentication, destination policy, dynamic option membership, and validity. Do not rely on client-side options or required indicators for server validation.
+
+## 6. Shared adapter interface
+
+| Method | Return value | Execution |
+|---|---|---|
+| `static definition()` | Declarative definition (Section 5) | Sync |
+| `static defaultConfig()` | Initial stored configuration | Sync |
+| `static translations()` | Optional additional adapter translations | Sync, optional (empty dictionary if absent) |
+| `publicConfig()` | Safe public configuration | Sync |
+| `isConfigured()` | boolean | Sync |
+| `getSubmissionContext()` | Submission page information (Section 7) | Sync |
+| `checkConnection(input = {})` | No value required on success; throw on failure | Async, required when enabled |
+| `getFieldOptions(fieldKey, input = {})` | Options array (Section 5.2) | Async, required for remote fields |
+| `prepareSettings(input = {})` | New validated configuration for persistence | Async |
+| `submit({ files, subject, description, categoryId })` | Normalized submission result | Async |
+
+`isConfigured()` checks stored settings and current operator policy; it does not perform a network connectivity check. `checkConnection()` verifies connectivity and authentication with current inputs, but does not guarantee a future successful submission.
+
+`prepareSettings()` validates connectivity, membership and consistency, refreshes cached data, and returns an object for persistence. It does not write files. The adapter controls when a blank secret may reuse saved credentials (e.g. when the URL and username are unchanged). Never send old credentials to a different authentication target.
+
+`getDestinations()`, legacy `getOptions()`, and `getCategories()` belong to v1.0.1. They are no longer mandatory shared methods. They may remain as internal Redmine helpers or for legacy API compatibility.
+
+### 6.1 Submission input and result
+
+Retain the existing `submit()` input and result.
 
 ```javascript
 {
-    files: [
-        { path: '/tmp/upload-example/photo', filename: 'photo.jpg', contentType: 'image/jpeg' }
-    ],
+    files: [{ path: '/tmp/upload-example/photo', filename: 'photo.jpg', contentType: 'image/jpeg' }],
     subject: 'Travel_20261205_123456',
     description: 'Date taken: 2026-12-05 12:34:56\nFile size: 3.12 MB',
     categoryId: 8
 }
 ```
 
-| Field | Description |
-|---|---|
-| `files` | Photo array; the current API accepts at most one file |
-| `files[].path` | Temporary file path created by shared code (may have no extension) |
-| `files[].filename` | Original file name |
-| `files[].contentType` | MIME type verified using the file signature |
-| `subject` | Subject generated by shared code |
-| `description` | Description generated in the selected language, including available Exif/GPS data |
-| `categoryId` | Validated category ID, or `null` when absent |
-
-Successful return value:
+`files[].path` is a validated temporary file (possibly without an extension), `filename` is its original name, and `contentType` is signature-verified. `categoryId` has the original type of the classification ID returned by the adapter, or `null` when absent. Safely convert the generated subject and description into the destination's format. The description already reflects the GPS inclusion policy; do not extract or append GPS again. Validate destination-specific subject limits and formatting in the adapter and return an explicit error when necessary.
 
 ```javascript
-{ id: 101, subject: 'Travel_20261205_123456', url: 'https://example.test/redmine7/issues/101' }
+{ id: 101, subject: 'Travel_20261205_123456', url: 'https://example.test/redmine/issues/101' }
 ```
 
-`id` identifies the created destination record; `subject` is the resulting subject, and `url` links to the record. The current external API exposes `id` as `issue_id` for compatibility.
+`id` identifies a created record (string or number), `subject` is its resulting title, and `url` is an HTTP/HTTPS reference URL, or `null` when unavailable. Return only after the record is confirmed. A successful submission does not require a reference link. Never report an external API failure as success. Shared cleanup deletes files in `finally`; retaining a temporary path for later reading is not allowed.
 
-Do not resolve the Promise before submission is confirmed. The shared route removes temporary files in its `finally` block, so an adapter must not retain only a file path for later asynchronous processing. Adapters do not need to delete these files themselves. Shared code does not modify the original image.
+## 7. Submission page and shared APIs
 
-## 6. Redmine reference implementation
+### 7.1 Submission page
 
-`RedmineSubmissionAdapter.submit()` follows this sequence:
+Display the saved active adapter name and destination name. Render a Redmine project, WordPress blog name, or another destination using adapter-provided information.
 
-1. Instantiate the REST client from `redmine.js` using the stored configuration.
-2. Pass each entry in `files` to `uploadFile(path, filename, contentType)` in order, collecting upload tokens (Redmine `POST /uploads.json`).
-3. Build an issue payload containing `project_id`, `tracker_id`, `subject`, `description`, and `uploads`. Include `category_id` only when a category is present.
-4. Call `createIssue(issueData)` (Redmine `POST /issues.json`).
-5. Return the issue ID, subject, and record URL in the normalized result.
-
-An upload failure prevents issue creation. An issue creation failure propagates as an exception. Revoking or deleting unused tokens already issued by Redmine and deduplicating retries are not part of the current shared contract.
-
-The implementation uses the existing REST client's `testConnection()`, `getProjects()`, `getProjectOptions(projectId)`, `uploadFile(filePath, filename, contentType)`, and `createIssue(issue)` methods. The Redmine adapter constructor accepts an alternative client class as its second argument so unit tests can substitute the transport.
-
-## 7. Express API integration
-
-The paths below are internal Express paths, distinct from a reverse-proxy prefix such as `/post/`.
-
-| HTTP | Path | Adapter call |
-|---|---|---|
-| GET | `/api/settings` | `publicSettings()` → `publicConfig()` |
-| POST | `/api/settings/projects` | `getDestinations(req.body)` |
-| POST | `/api/settings/project-options` | `getOptions(req.body)` |
-| PUT | `/api/settings` | `prepareSettings(input.adapters[name])` → save → public settings |
-| POST | `/api/upload` | `isConfigured()` → `getCategories()` → `submit()` |
-
-Settings discovery POST requests use the currently stored `settings.adapter`. Only the PUT route can prioritize the adapter name supplied in the request. The settings API sets `Cache-Control: no-store`.
-
-Submission uses `multipart/form-data` (`photos`, optional `category_id`, optional `locale`). Shared code validates the one-file limit, file size, extension and MIME type agreement, and category, then generates metadata before calling the adapter. Success returns HTTP 201.
+Example Redmine `getSubmissionContext()` (no secrets or network access):
 
 ```json
-{"success":true,"issue_id":101,"subject":"Travel_20261205_123456","url":"https://example.test/redmine7/issues/101"}
-```
-
-## 8. Error handling and localization
-
-For configuration input errors, throw an `Error` with `status = 400` and a translation key in `code`.
-
-```javascript
-const error = new Error('Invalid destination URL');
-error.status = 400;
-error.code = 'invalid_url';
-throw error;
-```
-
-The settings route returns HTTP 400 with `{ error: error.message, error_code: error.code }` when `status === 400`. Other failures return HTTP 502 with `error_code: 'settings_failed'`. The upload route maps unregistered or unconfigured destinations to HTTP 400, and general adapter exceptions to HTTP 502 (`upload_failed`). It does not pass arbitrary HTTP status codes from adapters through to the caller.
-
-| HTTP | Main upload error codes |
-|---|---|
-| 400 | `settings_incomplete`, `no_photo`, `invalid_category`, `category_required`, `too_many_files`, `invalid_upload` |
-| 413 | `size_limit` |
-| 415 | `unsupported_format` |
-| 500 | `invalid_size_config` |
-| 502 | `upload_failed` |
-
-Existing API `error` messages are preserved for compatibility; the UI translates `error_code`. Settings error keys include `invalid_url`, `key_required`, `key_for_new_url`, `select_project`, `select_project_tracker`, and `invalid_tracker`.
-
-Translations use shared keys in `public/locales/*.json`. Initial locales are `ja`, `en`, `zh-Hans`, `zh-Hant`, and `ko`. The browser's language preferences determine the selected locale, with English as the fallback for unsupported languages or missing translations. When an API client omits `locale`, the description remains Japanese for legacy compatibility. For new UI labels or error codes, update the English dictionary and the other locale files. Do not translate project or category names, file names, prefixes, or original Exif values.
-
-Do not expose credentials in errors or logs. Adapters should detect timeouts and transport failures and reject with exceptions. Clearly distinguish confirmed success from failure.
-
-## 9. Adding a new adapter
-
-The following is a development procedure, not a completed implementation for another service.
-
-1. Define the service's authentication, submission unit, image transfer mechanism, and mapping for subjects, descriptions, and categories.
-2. Create `adapters/<name>-submission.js` as a CommonJS class implementing the seven methods in Section 5. Separate the REST client into another file if appropriate.
-3. Add the adapter to the explicit registry in `adapters/index.js`. Use a consistent registration name and configuration key.
-4. Extend default settings in `core/settings.js`, adapter selection and response formats in the settings API, and `public/settings.html` / `public/settings.js` and `public/index.html` / `public/app.js` for the new service. Add any necessary translation keys.
-5. Test credential filtering in `publicConfig()`, configuration validation, successful submission, submission without categories, transport failure, and temporary file cleanup.
-6. Verify settings persistence and browser submission against the actual destination, and rerun existing Redmine regression tests.
-
-Minimal class skeleton (**illustrative and incomplete**):
-
-```javascript
-'use strict';
-
-class ExampleSubmissionAdapter {
-    constructor(config = {}) { this.config = config; }
-    publicConfig() { throw new Error('Not implemented'); }
-    isConfigured() { return false; }
-    getCategories() { return []; }
-    async getDestinations(input = {}) { throw new Error('Not implemented'); }
-    async getOptions(input = {}) { throw new Error('Not implemented'); }
-    async prepareSettings(input = {}) { throw new Error('Not implemented'); }
-    async submit({ files, subject, description, categoryId = null }) {
-        throw new Error('Not implemented');
-    }
+{
+  "destination": { "labelKey": "project", "name": "Travel" },
+  "includeGps": false,
+  "category": {
+    "labelKey": "category",
+    "required": true,
+    "options": [{ "id": 8, "name": "Sightseeing" }]
+  }
 }
-
-module.exports = ExampleSubmissionAdapter;
 ```
 
-Example registration after completing the implementation:
+`destination` or `category` is `null` when not applicable. Shared code adds the adapter ID, name, `isConfigured()` result, and common settings. Read classification choices from saved data without remote lookups on every submission. Validate classification IDs for uniqueness after string conversion. Distinguish absent, optional, and required classification; pass `null` for an omitted optional/absent selection. Reject submission as incomplete configuration if a required classification has no choices.
 
-```javascript
-const registry = new Map([
-    ['redmine', require('./redmine-submission')],
-    ['example', require('./example-submission')]
-]);
+Destination and classification labels follow the same shared-key or English-text rule as settings fields. `includeGps` is a boolean derived by the adapter from persisted settings; absence means `false`. It controls only GPS inclusion in descriptions, not the original file (Section 8).
+
+Preserve shared camera/file selection, preview, clock, prefix, submit button, and result presentation. Do not add a dynamic per-submission form: normally fix destination-specific types and tags in initial settings. The classification label may vary by service.
+
+### 7.2 Proposed next API
+
+All paths are internal Express paths, not proxy prefixes such as `/post/`.
+
+| HTTP | Path | Contract |
+|---|---|---|
+| GET | `/api/adapters` | Registered definitions and translations (no secrets) |
+| GET | `/api/settings` | Common and registered adapters' public settings (retain existing outer shape) |
+| POST | `/api/settings/check-connection` | `{ adapter, input }` → `checkConnection(input)`; success `{ success: true }` |
+| POST | `/api/settings/field-options` | `{ adapter, field, input }` → `getFieldOptions(field, input)`; `{ options: [...] }` |
+| PUT | `/api/settings` | Validate and save existing `{ adapter, common, upload, adapters: { [adapter]: input } }` shape |
+| GET | `/api/submission-context` | `{ adapter: { id, name }, configured, common, upload, destination, category, includeGps }` |
+| POST | `/api/upload` | Existing multipart reception, shared validation, `submit()` |
+
+`GET /api/adapters` returns `{ adapters: [{ ...definition, translations }] }`. Use an empty dictionary when no translations are supplied. Public settings for unsaved registered adapters may be generated from defaults. Never return secret values. Settings and submission context responses use `Cache-Control: no-store`.
+
+For connection checks and option requests, explicitly select the registered adapter named in the request, independently of the saved active adapter. Change the active adapter only after a successful PUT. Submit only to the saved active adapter. New UI includes `adapter` in multipart; reject an ID that differs from the saved active ID with HTTP 409 and ask the user to reload settings. This is not arbitrary destination selection. See Section 11 for legacy requests omitting the ID. Full concurrency control for changes within the same adapter is outside this scope; the single-trust-domain deployment assumption remains.
+
+Allow only `photos`, `category_id`, `locale`, and new UI `adapter` in multipart. Adapt limits to the new shape (proposed three text fields, one file, five parts). Reject duplicate, nested, and unknown fields. Validate classification against the active adapter's `getSubmissionContext()`. Success is HTTP 201.
+
+```json
+{"success":true,"id":101,"issue_id":101,"subject":"Travel_20261205_123456","url":"https://example.test/redmine/issues/101"}
 ```
 
-## 10. Testing
+New UI uses `id`; retain `issue_id` as a legacy alias. Shared success messages are service-independent. Allow only HTTP/HTTPS reference URLs and retain safe link attributes.
+
+## 8. Errors, localization, and security
+
+For configuration input errors, throw `Error` with `status = 400` and an allowed translation key in `code`. Keep the shared `{ error, error_code }` shape. Fall back to a safe shared error for unknown keys. Transport errors map to HTTP 502, oversized files to 413, unsupported formats to 415, incomplete settings to 400 or existing internal configuration error 500. Do not pass arbitrary external HTTP statuses or sensitive error bodies through. Never log credentials.
+
+Centralize shared strings and cross-service terms in `public/locales/` for the five locales (`ja`, `en`, `zh-Hans`, `zh-Hant`, `ko`). Candidate common keys include `url`, `username`, `password`, `api_key`, `application_password`, `project`, `tracker`, `blog`, `repository`, `category`, `tag`, `title`, `status`, `draft`, `publish`, `include_gps`, and `gps_original_notice`. Reuse existing keys where possible during implementation.
+
+Adapter developers only need to reference shared keys. For an unavailable term, supply an English `label` / `help` directly. Additional translations are optional; do not require five translation files or changes to the shared dictionary for an adapter PR. Implement `static translations()` only when providing extra translations, restricted to `adapter.<id>.*`; never override shared dictionaries. Resolve the selected locale first, then English, then the English fallback text. Unknown error keys fall back to a safe shared error. Normally do not translate adapter names, external destination/classification names, filenames, prefixes, or Exif values. Retain all five existing locales.
+
+Use text rendering and declarative DOM construction for all pages; prohibit HTML injection or arbitrary script execution through external names, translations, and errors. Retain v1.0.1 Host validation, `X-PT-Done: 1`, Fetch Metadata checks, CSP, MIME validation, multipart restrictions, 239 UTF-16 code-unit prefix limit, 1024 MiB configuration limit, Exif normalization, new directory/file permissions of 0700/0600, and temporary file cleanup. Do not silently change existing directory permissions.
+
+Each adapter validates destination URLs, credential reuse, timeouts, redirect refusal, pagination bounds, and destination formatting. Retain `REDMINE_ALLOWED_URLS` and provide equivalent operator-controlled destination restrictions for additional adapters. Keep the single-trust-domain deployment model, with authentication at the proxy. See [security deployment guide](SECURITY.md).
+
+### GPS inclusion in descriptions and original images
+
+- Shared code extracts GPS and generates descriptions. The adapter decides whether GPS is included in the description. A supporting adapter declares a boolean setting (e.g. `include_gps`) that can be changed through settings. An adapter without support omits the field and returns `false` or omits `includeGps`.
+- Default OFF for all adapters, including existing configurations without a saved value. Include coordinates only for explicit `true`. The shared upload route obtains `getSubmissionContext()` from the same persisted settings snapshot and passes the policy into description generation. Submission parameters cannot override it. Do not append coordinates to the body, title, or other generated text when OFF.
+- Turning GPS inclusion OFF does not remove Exif/GPS embedded in the original. Show this distinction in settings help text. Transfer originals unchanged; PT-Done does not strip, compress, resize or convert images. Metadata removal and image management at the destination are the destination's responsibility and are not guaranteed by PT-Done.
+- GPS inclusion and publication status are separate settings, persisted per adapter.
+
+#### GPS inclusion decision table
+
+| Valid GPS coordinates in Exif | Setting | Description output |
+|---|---|---|
+| Present | ON | Include GPS coordinates |
+| Present | OFF | Omit the GPS field entirely |
+| Absent | ON | Include “No GPS information” |
+| Absent | OFF | Omit the GPS field entirely |
+
+When OFF, do not output “No GPS information” either. When ON, an image without a valid latitude/longitude pair is treated as having no GPS information. Retain existing type, finite-value, and range validation; valid coordinates (0, 0) count as present. Use a shared locale string for “No GPS information” (reuse an existing key or introduce a shared key such as `gps_no_info`). Adapter-specific translation files are not required. The original attachment remains unchanged in all four cases.
+
+## 9. Implementation examples and adding adapters
+
+### 9.1 Redmine and WordPress mapping examples
+
+| Concept | Redmine | WordPress (verification candidate) |
+|---|---|---|
+| Connection | URL and API key | Site URL, username, Application Password |
+| Destination display | Project name | Site/blog name |
+| Specific settings | Project and tracker | Post status, tags as needed |
+| Submission classification | Category | Category (or adapter-defined classification) |
+| Subject and description | Issue subject and description | Post title and body |
+| Attachment | Upload token | Media ID |
+| Result | Issue ID and URL | Post ID and URL |
+
+Trackers and tags are not semantically identical. Do not make destination selection, type, or tags universally required; declare only fields needed by the adapter. For a WordPress adapter targeting one site, a project-like selector is unnecessary: return the blog name obtained during configuration for display on the submission page.
+
+Redmine retains its REST client. Translate project retrieval into options for `project_id`, and tracker retrieval into options for `tracker_id`. Retain the upload → token → issue creation sequence.
+
+WordPress is expected to use media upload → media ID → post creation. Consider draft as the initial publication state. Verify accepted image types and limits, publication states, tags, metadata, and original-image retention against the actual API separately. This specification does not guarantee WordPress behavior or announce official support.
+
+### 9.2 Adding a new adapter
+
+1. Define destination authentication, submission unit, image transfer, settings, classification, and publication scope.
+2. Add the adapter class in `adapters/<id>/index.js` and implement Sections 5–8. A separate transport client and additional translations are optional; shared keys or English display text are sufficient.
+3. Add it to the explicit registry in `adapters/index.js`.
+4. Verify adapter unit tests, shared contract tests, integration tests with a mock service, and real browser submissions against the destination.
+5. Provide adapter-specific setup and operational guidance and submit a PR.
+
+**Acceptance requires that adding a new service does not require changes to shared UI, API, settings processing, or shared locales.** Keep adapter additions and modifications within the respective directory wherever possible, minimizing application changes beyond registry entries and necessary tests. If a genuinely new input type is needed, explain why and propose an extension to the shared contract separately instead of introducing a service-specific branch.
+
+## 10. Testing and acceptance criteria
 
 ```bash
 npm ci --engine-strict
 npm test
 ```
 
-25 unit and 35 integration cases (60 total). Synthetic fixtures and a mock Redmine server avoid real destinations or credentials. See the [test guide](../test/README.md). Integration tests launch `createApp()` to exercise the actual HTTP security middleware.
+Retain coverage of the v1.0.1 suite (60 cases: 25 unit, 35 integration) as regression tests. Update invocation methods when the contract changes without deleting the verification coverage. Integration tests use actual `createApp()`. See the [test guide](../test/README.md).
 
-Adapters must not bypass Host validation or the `X-PT-Done: 1` requirement for mutating APIs. Redmine's optional `REDMINE_ALLOWED_URLS` policy is operator-controlled and not a substitute for user authentication. Metadata descriptions are generated as destination-independent plain text. See [SECURITY.md](SECURITY.md).
+Additional verification:
 
-## 11. Current limitations and future extensions
+- Existing `data.json` supports Redmine settings load/save and submission without losing specific settings.
+- The same shared UI and APIs support at least Redmine and a materially different second adapter (WordPress candidate or test implementation).
+- Shared UI contains no adapter-ID branches. Specific forms, optional/absent classification, multiselect, hierarchies, adapter name and destination display work from definitions.
+- Correct handling of unsaved adapter connection checks, switching, failed saves, dependency changes, delayed responses, and submissions from an outdated page.
+- Reject unregistered IDs, invalid definitions, undeclared fields, invalid choices, unsafe secret reuse/disclosure, HTML injection, and disallowed URLs.
+- Retain verification of existing image formats, Exif/GPS, submission result, HTTP security, temporary cleanup, and localization. Test all four conditions in the Section 8 GPS decision table. Verify that OFF (including old configurations and unsupported adapters) omits the entire GPS field, ON with absent coordinates uses the shared localized “No GPS information” message, and valid (0, 0) coordinates are not treated as absent. Verify original image hashes match in all cases and submission parameters cannot override GPS policy.
+- Verify an adapter with no translation files can configure and submit using shared locales and English fallback text without changes to shared dictionaries or service-specific page edits.
+- Review the second adapter’s change set and verify that no service-specific changes are required outside its directory, registry entry, and necessary tests and documentation.
+- Run automated tests on Windows and AlmaLinux, and real-browser checks of CSP, settings, photo submission, and proxy access.
 
-- The seven backend methods are implemented, but registering an adapter does not automatically generate the UI for a new service.
-- The submission and settings pages still reference Redmine-specific configuration. API names such as `projects`, `project-options`, and `issue_id` remain for compatibility.
-- `getCapabilities()` for destination capability and size-limit discovery is not implemented. File size is configured in shared settings, and the file count is fixed at one.
-- Dynamic adapter discovery, simultaneous submission to multiple services, generic settings forms, a separate plugin distribution contract, and retry deduplication are not implemented.
-- Design adapter-specific UI and generic API contracts when a new destination is actually added. Do not treat future proposals as existing interfaces.
+Determine final test counts after implementation; do not report unexecuted tests as passing. Official WordPress support requires verification against a real service in addition to mocks.
 
-## 12. Implementation references
+## 11. v1.0.1 compatibility and exclusions
 
-The current contract is defined by `adapters/index.js`, `adapters/redmine-submission.js`, `routes/settings.js`, `routes/upload.js`, and `test/unit/adapters.test.js`. UI and localization details are based on the multilingual versions of `public/app.js`, `public/settings.js`, `core/i18n.js`, `core/exif.js`, and `public/locales/`. Code examples in this document are illustrative; independent modifications in the local repository have not been inspected.
+- Retain the existing Redmine storage format, basic installation layout, one-photo/one-record behavior, default 50 MiB limit, and security controls. GPS inclusion in descriptions defaults to OFF (intentional behavior change).
+- Propose isolating legacy `POST /api/settings/projects` and `POST /api/settings/project-options` as Redmine compatibility endpoints. Reject them when Redmine is not active. Shared settings UI does not use them. Keep the outer shape and public keys of legacy GET/PUT settings, and retain the `issue_id` result alias.
+- Propose accepting legacy multipart requests omitting `adapter` only while Redmine is active. New UI always sends the ID. Isolate service-specific compatibility logic from shared code.
+- Do not add dynamic plugin loading, simultaneous submission to multiple services, arbitrary per-submission forms, independent plugin distribution contracts, multiple photos, record management, or retry deduplication in this revision.
+- Automatic discovery of supported formats and size limits through `getCapabilities()` is not a mandatory part of this revision. Adapters validate and document their own limits as needed.
+
+## 12. Decisions to confirm before adoption
+
+This draft specifies directory-based adapters, declarative forms, dependent options via `getFieldOptions()`, shared locales with optional extra translations, default-OFF GPS inclusion in descriptions, and a shared submission context. The names `include_gps` / `includeGps` are implementation proposals. Method/API names, the multiselect type, legacy API compatibility layer, and WordPress draft default require confirmation before implementation. Keep the product version at v1.0.1, distinct from this document’s edition and revision (Edition 2, revision 3).
+
+Current references: v1.0.1 (`3edc543`) [adapter specification](https://github.com/seraph3000/PT-Done/blob/v1.0.1/docs/ADAPTER.md), `adapters/index.js`, `adapters/redmine-submission.js`, `routes/settings.js`, `routes/upload.js`, `public/app.js`, and `public/settings.js`. Unpublished local modifications are outside the review. No source modification, GitHub update, or runtime verification has been performed for this draft.
+
+## Appendix A. Adapter naming examples (reference)
+
+These examples follow the naming rules in Section 3. This is neither a supported-service list nor a development roadmap, and it does not guarantee operation. Redmine is the only currently implemented adapter. Feasibility depends on each service’s API availability, authentication, terms of use, image submission capabilities, and other requirements; feasibility has not been verified for this table. Developers may freely add other services following the naming rules.
+
+| Target system | Adapter ID / directory name | Category |
+|---|---|---|
+| Redmine | `redmine` | Issue tracking |
+| Backlog | `backlog` | Issue tracking |
+| Jira Cloud | `jira-cloud` | Issue tracking |
+| Jira Data Center | `jira-dc` | Issue tracking |
+| GitHub Issues | `github-issues` | Issue tracking |
+| GitLab Issues | `gitlab-issues` | Issue tracking |
+| Trac | `trac` | Issue tracking |
+| MantisBT | `mantisbt` | Issue tracking |
+| Trello | `trello` | Task management |
+| Asana | `asana` | Task management |
+| WordPress | `wordpress` | CMS / blogging |
+| Drupal | `drupal` | CMS |
+| Ghost | `ghost` | CMS / blogging |
+| Blogger | `blogger` | Blogging |
+| Movable Type | `movable-type` | CMS / blogging |
+| Notion | `notion` | Information management |
+| Nextcloud | `nextcloud` | File management |
+| ownCloud | `owncloud` | File management |
+| Immich | `immich` | Photo management |
+| PhotoPrism | `photoprism` | Photo management |
+| Google Drive | `google-drive` | File management |
+| OneDrive | `onedrive` | File management |
+| Dropbox | `dropbox` | File management |
+| Discord | `discord` | Communication |
+| Slack | `slack` | Communication |
+| Microsoft Teams | `microsoft-teams` | Communication |
+| Reddit | `reddit` | Social / discussion |
+| Mastodon | `mastodon` | Social |
+| Bluesky | `bluesky` | Social |
+| Custom REST API | `custom-rest` | General purpose |
+
+| Item | Naming convention | Example |
+|---|---|---|
+| Adapter ID | Lowercase letters, digits, hyphens (starts with a letter) | `github-issues` |
+| Directory | Same as ID | `adapters/github-issues/` |
+| Entry point | Fixed | `index.js` |
+| Class name | PascalCase (recommended) | `GitHubIssuesAdapter` |
+| External repository | `pt-done-adapter-<id>` (recommended) | `pt-done-adapter-github-issues` |
+| Display name | Official service name | GitHub Issues |

@@ -14,7 +14,7 @@ const FIXTURES = path.join(ROOT, 'test', 'fixtures', 'images');
 const fixture = name => fs.readFile(path.join(FIXTURES, name));
 
 // Real route modules run in an isolated copy, not the developer's working data/tmp.
-async function createHarness(t, { maxMB = 1, categories = CATEGORIES, mode = 'ok', configured = true } = {}) {
+async function createHarness(t, { maxMB = 1, categories = CATEGORIES, mode = 'ok', configured = true, secondAdapter = false } = {}) {
     // Tests use a synthetic destination, not the operator's optional URL policy.
     const previousPolicy = process.env.REDMINE_ALLOWED_URLS;
     delete process.env.REDMINE_ALLOWED_URLS;
@@ -41,6 +41,13 @@ async function createHarness(t, { maxMB = 1, categories = CATEGORIES, mode = 'ok
     for (const name of ['adapters', 'core', 'routes', 'public']) {
         await fs.cp(path.join(ROOT, name), path.join(root, name), { recursive: true });
     }
+    if (secondAdapter) {
+        const dir = path.join(root,'adapters','fixture-service');
+        await fs.mkdir(dir);
+        await fs.copyFile(path.join(ROOT,'test','fixtures','fixture-adapter.js'),path.join(dir,'index.js'));
+        const registry = path.join(root,'adapters','index.js');
+        await fs.writeFile(registry,(await fs.readFile(registry,'utf8')).replace("['redmine', require('./redmine')]", "['redmine', require('./redmine')], ['fixture-service', require('./fixture-service')]"));
+    }
     // Use a local CommonJS package boundary; do not copy .env or data from the real installation.
     await fs.writeFile(path.join(root, 'package.json'), '{"type":"commonjs"}');
     await fs.access(path.join(ROOT, 'node_modules'));
@@ -66,10 +73,11 @@ async function createHarness(t, { maxMB = 1, categories = CATEGORIES, mode = 'ok
         const response = await fetch(`${apiUrl}/api/${endpoint}`, { ...options, headers: { 'X-PT-Done': '1', ...options.headers }, signal: AbortSignal.timeout(15000) });
         return { status: response.status, body: await response.json(), headers: response.headers };
     }
-    async function upload({ files = [], categoryId = 8, locale } = {}) {
+    async function upload({ files = [], categoryId = 8, locale, adapter } = {}) {
         const form = new FormData();
         if (categoryId !== null) form.append('category_id', String(categoryId));
         if (locale !== undefined) form.append('locale', locale);
+        if (adapter !== undefined) form.append('adapter', adapter);
         for (const file of files) form.append('photos', new Blob([file.bytes]), file.name);
         // Multipart with no photos still needs at least one field for the test case.
         if (files.length === 0 && categoryId === null && locale === undefined) form.append('locale', 'ja');

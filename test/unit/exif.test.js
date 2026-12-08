@@ -28,7 +28,7 @@ test('actual JPEG Exif contains synthetic camera and capture date', async () => 
 
 test('actual GPS tags and all initial locales preserve fixture values', async () => {
     for (const locale of ['ja', 'en', 'zh-Hans', 'zh-Hant', 'ko']) {
-        const result = await createMetadata(file('sample-gps.jpg'), '', { locale });
+        const result = await createMetadata(file('sample-gps.jpg'), '', { locale, includeGps: true });
         const { t } = getTranslator(locale);
         assert.equal(result.subject, '20260102_030405');
         assert.equal(result.exif.latitude, 0);

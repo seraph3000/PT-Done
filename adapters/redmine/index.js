@@ -1,6 +1,6 @@
 'use strict';
 
-const RedmineAdapter = require('./redmine');
+const RedmineAdapter = require('./client');
 
 function invalid(message, code) {
     const error = new Error(message);
@@ -41,11 +41,40 @@ class RedmineSubmissionAdapter {
         this.Client = Client;
     }
 
+    static definition() {
+        return { id: 'redmine', name: 'Redmine', checkConnection: true, fields: [
+            { key: 'url', labelKey: 'url', group: 'connection', type: 'url', required: true, maxLength: 1024 },
+            { key: 'api_key', labelKey: 'api_key', group: 'connection', type: 'password', required: true, maxLength: 1024, presenceKey: 'api_key_set', dependsOn: ['url'] },
+            { key: 'project_id', labelKey: 'project', group: 'destination', type: 'select', required: true, optionsSource: 'remote', dependsOn: ['url', 'api_key'] },
+            { key: 'tracker_id', labelKey: 'tracker', group: 'destination', type: 'select', required: true, optionsSource: 'remote', dependsOn: ['project_id'] },
+            { key: 'include_gps', labelKey: 'include_gps', helpKey: 'gps_original_notice', group: 'destination', type: 'boolean' }
+        ] };
+    }
+
+    static defaultConfig() {
+        return { url: '', api_key: '', project_id: null, project_name: '', tracker_id: null, categories: [], include_gps: false };
+    }
+
     publicConfig() {
-        const result = structuredClone(this.config);
-        result.api_key_set = Boolean(result.api_key);
-        delete result.api_key;
-        return result;
+        const { url, project_id, project_name, tracker_id, categories, include_gps, api_key } = this.config;
+        return { url, project_id, project_name, tracker_id, categories: categories || [], include_gps: include_gps === true, api_key_set: Boolean(api_key) };
+    }
+
+    getSubmissionContext() {
+        const options = this.getCategories();
+        return { destination: { labelKey: 'project', name: this.config.project_name || '' },
+            category: options.length ? { labelKey: 'category', required: true, options } : null,
+            includeGps: this.config.include_gps === true };
+    }
+
+    async checkConnection(input = {}) {
+        await new this.Client(this.connection(input)).testConnection();
+    }
+
+    async getFieldOptions(key, input = {}) {
+        if (key === 'project_id') return (await this.getDestinations(input)).map(p => ({ value: String(p.id), label: p.name, ...(p.parent ? { parentValue: String(p.parent.id) } : {}) }));
+        if (key === 'tracker_id') return (await this.getOptions(input)).trackers.map(t => ({ value: String(t.id), label: t.name }));
+        throw invalid('Invalid field', 'invalid_field');
     }
 
     connection(input = {}) {
@@ -95,9 +124,9 @@ class RedmineSubmissionAdapter {
     async prepareSettings(input = {}) {
         const old = this.config;
         const config = this.connection(input);
-        const projectId = input.project_id ?? old.project_id;
+        const projectId = Number(input.project_id ?? old.project_id);
         const trackerId = Number(input.tracker_id ?? old.tracker_id);
-        if (!projectId || !Number.isSafeInteger(trackerId) || trackerId <= 0) {
+        if (!Number.isSafeInteger(projectId) || projectId <= 0 || !Number.isSafeInteger(trackerId) || trackerId <= 0) {
             throw invalid('プロジェクトとトラッカーを選択してください', 'select_project_tracker');
         }
         const client = new this.Client(config);
@@ -111,7 +140,8 @@ class RedmineSubmissionAdapter {
             project_id: project.id,
             project_name: project.name,
             tracker_id: tracker.id,
-            categories: project.categories || []
+            categories: project.categories || [],
+            include_gps: (input.include_gps ?? old.include_gps) === true
         };
     }
 

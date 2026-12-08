@@ -11,8 +11,8 @@ npm run test:unit
 npm run test:integration
 ```
 
-The first command runs both suites (60 cases: 25 unit,
-35 integration). The last two commands run one suite. Tests return a non-zero
+The first command runs both suites (69 cases: 32 unit,
+37 integration). The last two commands run one suite. Tests return a non-zero
 exit code if any assertion fails. The runner lists test files explicitly for
 Windows and Linux compatibility.
 
@@ -26,6 +26,8 @@ Windows and Linux compatibility.
   connection failures, and temporary file cleanup.
 - `helpers/`: loopback HTTP mock and isolated test harness.
 - `fixtures/images/`: synthetic images and deliberate invalid inputs.
+- `fixtures/fixture-adapter.js`: a test-only second destination, registered only in an isolated test copy. No production registration or locale files.
+- Generic adapter tests cover schema validation, a mock DOM exercising the real shared scripts, switching, and the four GPS policy combinations. The mock DOM is not a real browser or CSP test.
 
 Security tests cover Host, mutation request headers, response headers, multipart fields, configuration limits, metadata, destination policy, pagination, and stale upload cleanup.
 

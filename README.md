@@ -22,7 +22,7 @@ PT-Done is a standalone Node.js application, not a Redmine plugin. It communicat
 - Create one issue per submission, with one photo attached.
 - Select a category from the configured Redmine project, if categories are available.
 - Generate the issue subject automatically from an optional prefix and the capture date/time (for example, `Photo_20261205_143205`). If the capture date is unavailable, use the server-side temporary file's modification time, labeled as the submission time in the description.
-- Extract available Exif data and GPS coordinates into the issue description. No manual metadata entry or browser geolocation is required.
+- Extract available Exif data into the description. GPS text is off by default and can be enabled per adapter; when enabled, report the coordinates or that no GPS information is available. No manual metadata entry or browser geolocation is required.
 - Preserve the original image without compression, resizing, or format conversion.
 - Configure the Redmine URL, API key, project, tracker, optional subject prefix, and maximum file size through the settings page.
 - Automatically select the interface language from browser preferences. The initial resources cover English, Japanese, Simplified Chinese, Traditional Chinese, and Korean, with English as the fallback.
@@ -70,7 +70,7 @@ The `/post/` path used in the reverse proxy examples is a public proxy path, not
 
 PT-Done has no built-in user authentication. Restrict access to the submission page, settings page, and all API endpoints using your web server or private network. Use HTTPS for remote access, including mobile camera use where required by the browser. Do not expose the Node.js listener directly to the Internet.
 
-The API key is stored on the server in `data/data.json`; saved keys are not returned to the browser. Keep `.env`, `data/`, and `tmp/` out of source control and outside the static document root. Exif and GPS data, when present, are included in the submitted record, and the original image is retained as the attachment.
+The API key is stored on the server in `data/data.json`; saved keys are not returned to the browser. Keep `.env`, `data/`, and `tmp/` out of source control and outside the static document root. Exif metadata is included in the submitted description; GPS text follows the adapter setting (off by default, including older saved configurations). The original image is retained, including any embedded GPS data.
 
 Example configuration files are provided in [`conf/`](conf/): Apache, Nginx, systemd system service, and systemd user service. Adapt them to your environment. Installing and managing Node.js, npm, the operating system, web server, and network is the operator's responsibility.
 
@@ -99,7 +99,7 @@ npm run test:unit
 npm run test:integration
 ```
 
-The test suite contains 60 cases (25 unit and 35 integration). It uses Node.js's built-in test runner, synthetic image fixtures, and a local mock Redmine server. No real Redmine instance, personal photos, API key, or additional test library is needed. Expected error messages in the failure-path tests are normal.
+The test suite contains 69 cases (32 unit and 37 integration). It uses Node.js's built-in test runner, synthetic image fixtures, and a local mock Redmine server. No real Redmine instance, personal photos, API key, or additional test library is needed. Expected error messages in the failure-path tests are normal.
 
 During v1.0.0 pre-release verification, all 47 tests passed on Windows (including a clean checkout) and AlmaLinux 9. Live JPEG submissions from both a PC and a smartphone were also verified against Redmine 7.0. Mock tests cover the other supported upload formats, but do not establish compatibility with every browser or Redmine installation.
 
@@ -108,7 +108,7 @@ During v1.0.0 pre-release verification, all 47 tests passed on Windows (includin
 Bug reports, translation improvements, and pull requests are welcome. Keep the submission workflow simple and run the automated tests before submitting changes.
 
 - **Translations:** use `public/locales/en.json` as the reference. Preserve keys and placeholders when adding or updating translation files.
-- **Adapters:** Redmine is currently the only implemented destination. The shared backend adapter interface allows future destinations to be added; destination-specific UI changes may also be required. See the [adapter development specification](docs/ADAPTER.md).
+- **Adapters:** Redmine is currently the only implemented destination. The shared UI and API use adapter definitions. New destinations can be added in their own adapter directory and registered without service-specific page or locale changes. The second service in the test suite is a fixture, not an additional supported destination. See the [adapter development specification](docs/ADAPTER.md).
 
 Additional features, including multiple photos per submission, will be considered based on actual use and feedback.
 
@@ -116,4 +116,4 @@ Additional features, including multiple photos per submission, will be considere
 
 Copyright © seraph3000
 
-[MIT License](LICENSE)
+[MIT License](LICENSE).

@@ -76,7 +76,11 @@
             locale = 'en';
             selected = english;
         }
-        const t = translator(english, selected);
+        const t = (key, params = {}, extra = {}) => {
+            const base = translator(english, selected);
+            if (Object.hasOwn(selected,key) || Object.hasOwn(english,key)) return base(key,params);
+            return translator(extra.en || {}, extra[locale] || {})(key,params);
+        };
         document.documentElement.lang = locale;
         for (const element of document.querySelectorAll('[data-i18n]')) {
             element.textContent = t(element.dataset.i18n);

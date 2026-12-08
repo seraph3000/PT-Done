@@ -2,13 +2,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 
+const { initialAdapter, defaultConfigs } = require('../adapters');
+
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const DATA_FILE = path.join(DATA_DIR, 'data.json');
 
 // 初期設定
 function defaultSettings() {
     return {
-        adapter: 'redmine',
+        adapter: initialAdapter(),
 
         common: {
             prefix: ''
@@ -19,16 +21,7 @@ function defaultSettings() {
             max_file_size_mb: 50
         },
 
-        adapters: {
-            redmine: {
-                url: '',
-                api_key: '',
-                project_id: null,
-                project_name: '',
-                tracker_id: null,
-                categories: []
-            }
-        }
+        adapters: defaultConfigs()
     };
 }
 

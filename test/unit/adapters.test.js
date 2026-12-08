@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const RedmineSubmissionAdapter = require('../../adapters/redmine-submission');
+const RedmineSubmissionAdapter = require('../../adapters/redmine');
 const { createAdapter, publicSettings } = require('../../adapters');
 
 function config() {

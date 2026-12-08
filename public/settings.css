@@ -71,3 +71,10 @@ h2 {
     text-decoration: none;
     font-size: 14px;
 }
+
+.field input[type="checkbox"] {
+    width: 22px;
+    min-height: 22px;
+    accent-color: var(--primary);
+}
+.field select[multiple] { min-height: 100px; }

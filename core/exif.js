@@ -28,7 +28,7 @@ function plainCamera(value) {
 const positive = value => typeof value === 'number' && Number.isFinite(value) && value > 0;
 
 // locale未指定の既存テスト・API呼び出しは従来の日本語を維持。
-async function createMetadata(filePath, prefix = '', { locale = 'ja', received = false } = {}) {
+async function createMetadata(filePath, prefix = '', { locale = 'ja', received = false, includeGps = false } = {}) {
     const { t } = getTranslator(locale);
     const exif = await extractExif(filePath);
     const stat = fs.statSync(filePath);
@@ -56,12 +56,13 @@ async function createMetadata(filePath, prefix = '', { locale = 'ja', received =
     const height = exif.ExifImageHeight || exif.ImageHeight;
     if (positive(width) && positive(height)) line('resolution', `${width}x${height}`);
     line('file_size', `${(stat.size / 1024 / 1024).toFixed(2)} MB`);
-    if (Number.isFinite(exif.latitude) && Math.abs(exif.latitude) <= 90 && Number.isFinite(exif.longitude) && Math.abs(exif.longitude) <= 180) {
+    if (includeGps === true && Number.isFinite(exif.latitude) && Math.abs(exif.latitude) <= 90 && Number.isFinite(exif.longitude) && Math.abs(exif.longitude) <= 180) {
         lines.push('', t('gps_info'));
         line('latitude', exif.latitude.toFixed(6));
         line('longitude', exif.longitude.toFixed(6));
         if (Number.isFinite(exif.GPSAltitude)) line('altitude', `${exif.GPSAltitude} m`);
     }
+    else if (includeGps === true) lines.push('', t('gps_no_info'));
     return { subject, description: lines.join('\n'), exif };
 }
 module.exports = { extractExif, createMetadata, plainCamera };

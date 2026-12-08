@@ -1,9 +1,11 @@
 const express = require('express');
-const { createAdapter, publicSettings } = require('../adapters');
+const { createAdapter, publicSettings, getDefinition, listAdapters, installLegacySettings } = require('../adapters');
 const { loadSettings, saveSettings } = require('../core/settings');
 
 const { validPrefix, uploadBytes } = require('../core/limits');
 const router = express.Router();
+const { getTranslator } = require('../core/i18n');
+const { validateInput, options, invalid: invalidField } = require('../core/adapter-contract');
 
 router.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -19,11 +21,13 @@ function invalid(message, code) {
 
 function fail(res, error) {
     if (error.status === 400) {
-        return res.status(400).json({ error: error.message, error_code: error.code });
+        const key = error.code;
+        const known = typeof key === 'string' && (getTranslator('en').t(key) !== key || listAdapters().some(d => Object.hasOwn(d.translations.en || {}, key)));
+        return res.status(400).json({ error: 'Invalid settings', error_code: known ? key : 'settings_failed' });
     }
     console.error('Settings operation failed');
     return res.status(502).json({
-        error: '設定処理に失敗しました。Redmineの接続先・APIキー・権限を確認してください。',
+        error: 'Settings operation failed. Check the destination, credentials and permissions.',
         error_code: 'settings_failed'
     });
 }
@@ -36,23 +40,25 @@ router.get('/', (req, res) => {
     }
 });
 
-// 既存の設定画面との互換性のためAPI名・JSON形式を維持する。
-router.post('/projects', async (req, res) => {
-    try {
-        const adapter = createAdapter(loadSettings());
-        res.json({ projects: await adapter.getDestinations(req.body || {}) });
-    } catch (error) {
-        fail(res, error);
-    }
-});
+// Legacy API is isolated from the generic settings routes.
+installLegacySettings(router, fail);
 
-router.post('/project-options', async (req, res) => {
+router.post('/check-connection', async (req, res) => {
     try {
-        const adapter = createAdapter(loadSettings());
-        res.json(await adapter.getOptions(req.body || {}));
-    } catch (error) {
-        fail(res, error);
-    }
+        const { adapter: name, input } = req.body || {};
+        const d = getDefinition(name), a = createAdapter(loadSettings(), name);
+        if (!d.checkConnection) throw invalidField();
+        await a.checkConnection(validateInput(d, input, a.publicConfig()));
+        res.json({ success: true });
+    } catch (error) { fail(res,error); }
+});
+router.post('/field-options', async (req, res) => {
+    try {
+        const { adapter: name, field, input } = req.body || {};
+        const d = getDefinition(name), a = createAdapter(loadSettings(), name);
+        if (!d.fields.some(f => f.key === field && f.optionsSource === 'remote')) throw invalidField();
+        res.json({ options: options(await a.getFieldOptions(field,validateInput(d,input,a.publicConfig()))) });
+    } catch (error) { fail(res,error); }
 });
 
 router.put('/', async (req, res) => {
@@ -71,7 +77,7 @@ router.put('/', async (req, res) => {
             throw invalid('タイトルプレフィックスが正しくありません', 'invalid_prefix');
         }
 
-        const config = await adapter.prepareSettings(input.adapters?.[name] || {});
+        const config = await adapter.prepareSettings(validateInput(getDefinition(name), input.adapters?.[name] || {}, adapter.publicConfig(), { complete: true }));
         settings.adapter = name;
         settings.common.prefix = prefix;
         settings.upload.max_file_size_mb = maxSize;

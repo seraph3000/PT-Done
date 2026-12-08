@@ -48,6 +48,7 @@ for (const [name, mime, filename] of [
 
 test('GPS metadata and language travel through the real submission API', async t => {
     const h = await createHarness(t);
+    const cfg = h.settings.loadSettings(); cfg.adapters.redmine.include_gps = true; h.settings.saveSettings(cfg);
     const source = await photo('sample-gps.jpg');
     const response = await h.upload({ files: [source], locale: 'en' });
     const issue = verifyUpload(h, response, source, 'image/jpeg');

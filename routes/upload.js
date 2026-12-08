@@ -2,7 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { createAdapter } = require('../adapters');
+const { createAdapter, submissionContext, allowsLegacyUpload } = require('../adapters');
 const { loadSettings } = require('../core/settings');
 const { createMetadata } = require('../core/exif');
 const router = express.Router();
@@ -24,8 +24,9 @@ router.post('/', async (req, res) => {
     try {
         const settings = loadSettings();
         const adapter = createAdapter(settings);
-        if (!adapter.isConfigured()) {
-            return fail(res, 400, 'Redmine settings are incomplete', 'settings_incomplete');
+        const context = submissionContext(settings);
+        if (!context.configured) {
+            return fail(res, 400, 'Destination settings are incomplete', 'settings_incomplete');
         }
         const maxFiles = 1;
         const maxBytes = uploadBytes(settings.upload.max_file_size_mb);
@@ -39,26 +40,29 @@ router.post('/', async (req, res) => {
             dest: tempDir,
             limits: {
                 fileSize: maxBytes + 1, files: maxFiles,
-                fields: 2, // category_id + locale
-                fieldSize: 1024, parts: 4, fieldNestingDepth: 0, fieldArrayIndexLimit: 0
+                fields: 3, // category_id + locale + adapter
+                fieldSize: 1024, parts: 5, fieldNestingDepth: 0, fieldArrayIndexLimit: 0
             }
         }).array('photos', maxFiles);
         await new Promise((resolve, reject) => {
             receive(req, res, error => error ? reject(error) : resolve());
         });
         if (Object.entries(req.body || {}).some(([key, value]) =>
-            !['category_id', 'locale'].includes(key) || typeof value !== 'string')) {
+            !['category_id', 'locale', 'adapter'].includes(key) || typeof value !== 'string')) {
             return fail(res, 400, 'Invalid upload fields', 'invalid_upload');
         }
         const files = req.files || [];
         if (!files.length) return fail(res, 400, 'No photo selected', 'no_photo');
-        const categories = adapter.getCategories();
+        if (req.body.adapter !== undefined ? req.body.adapter !== settings.adapter : !allowsLegacyUpload(settings)) {
+            return fail(res, 409, 'Destination changed. Reload the page.', 'adapter_changed');
+        }
+        const categories = context.category?.options || [];
         const categoryId = req.body.category_id;
         let category = null;
         if (categoryId) {
             category = categories.find(item => String(item.id) === String(categoryId));
             if (!category) return fail(res, 400, 'Invalid category', 'invalid_category');
-        } else if (categories.length > 0) {
+        } else if (context.category?.required) {
             return fail(res, 400, 'Category is required', 'category_required');
         }
         const { fileTypeFromFile } = await import('file-type');
@@ -73,7 +77,7 @@ router.post('/', async (req, res) => {
         }
         // ブラウザが選んだ言語で説明欄を生成。旧APIは日本語のまま。
         const locale = typeof req.body.locale === 'string' ? req.body.locale : 'ja';
-        const metadata = await createMetadata(files[0].path, settings.common.prefix, { locale, received: true });
+        const metadata = await createMetadata(files[0].path, settings.common.prefix, { locale, received: true, includeGps: context.includeGps });
         const result = await adapter.submit({
             files: files.map(file => ({
                 path: file.path,
@@ -84,8 +88,11 @@ router.post('/', async (req, res) => {
             description: metadata.description,
             categoryId: category ? category.id : null
         });
+        let url = null;
+        if (result.url != null) { try { const target = new URL(result.url); if (['http:', 'https:'].includes(target.protocol) && !target.username && !target.password) url = target.href; } catch {} }
+        if (!(typeof result.id === 'string' && result.id || Number.isSafeInteger(result.id)) || typeof result.subject !== 'string') throw new Error('Invalid submission result');
         // issue_idは既存画面・APIクライアントとの互換性のため維持。
-        res.status(201).json({ success: true, issue_id: result.id, subject: result.subject, url: result.url });
+        res.status(201).json({ success: true, id: result.id, issue_id: result.id, subject: result.subject, url });
     } catch (error) {
         if (error instanceof multer.MulterError) {
             const status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
@@ -94,9 +101,9 @@ router.post('/', async (req, res) => {
             return fail(res, status, error.code, code);
         }
         if (error.status === 400 && error.code === 'settings_incomplete') {
-            return fail(res, 400, 'Redmine settings are incomplete', 'settings_incomplete');
+            return fail(res, 400, 'Destination settings are incomplete', 'settings_incomplete');
         }
-        console.error('Photo upload failed:', error.message);
+        console.error('Photo upload failed');
         return fail(res, 502, 'Photo upload failed', 'upload_failed');
     } finally {
         if (tempDir) {

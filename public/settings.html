@@ -25,17 +25,10 @@
         <section class="panel">
             <h2 data-i18n="post_settings">Submission settings</h2>
             <div class="field">
-                <label for="project" data-i18n="project">Project</label>
-                <select id="project" disabled>
-                    <option value="" data-i18n="loading">Loading...</option>
-                </select>
+                <label for="adapter" data-i18n="service">Destination service</label>
+                <select id="adapter" disabled></select>
             </div>
-            <div class="field">
-                <label for="tracker" data-i18n="tracker">Tracker</label>
-                <select id="tracker" disabled>
-                    <option value="" data-i18n="select_project">Select a project</option>
-                </select>
-            </div>
+            <div id="destination-fields"></div>
             <div class="field">
                 <label for="prefix" data-i18n="title_prefix">Title prefix (optional)</label>
                 <input type="text" id="prefix" maxlength="239" autocomplete="off" placeholder="e.g. Photo" data-i18n-placeholder="prefix_example" disabled>
@@ -46,24 +39,12 @@
         <section class="panel">
             <details id="connection-settings">
                 <summary data-i18n="connection_settings">Connection settings</summary>
-                <div class="field">
-                    <label data-i18n="service">Destination service</label>
-                    <div>Redmine</div>
-                </div>
-                <div class="field">
-                    <label for="url" data-i18n="redmine_url">Redmine URL</label>
-                    <input type="url" id="url" autocomplete="url" spellcheck="false" placeholder="https://example.net/redmine" disabled>
-                </div>
-                <div class="field">
-                    <label for="api-key" data-i18n="api_key">API key</label>
-                    <input type="password" id="api-key" autocomplete="new-password" spellcheck="false" disabled>
-                    <div id="key-hint" class="help"></div>
-                </div>
-                <button id="refresh-button" class="secondary-button full-width" type="button" disabled data-i18n="refresh_projects">Test connection and load projects</button>
+                <div id="connection-fields"></div>
+                <button id="refresh-button" class="secondary-button full-width" type="button" disabled data-i18n="refresh_options">Test connection / load options</button>
                 <div class="field capacity-field">
                     <label for="max-size" data-i18n="max_attachment">Maximum attachment size (MB / photo)</label>
                     <input type="number" id="max-size" min="0.01" max="1024" step="any" inputmode="decimal" disabled>
-                    <div class="help" data-i18n="attachment_help">Match the attachment size limit in Redmine.</div>
+                    <div class="help" data-i18n="attachment_help">Match the destination attachment size limit.</div>
                 </div>
             </details>
         </section>

@@ -1,5 +1,7 @@
 const express = require('express');
 const path = require('path');
+const { listAdapters, submissionContext } = require('./adapters');
+const { loadSettings } = require('./core/settings');
 const { listLocales } = require('./core/i18n');
 const { installSecurity } = require('./core/security');
 const { cleanStaleUploads } = require('./core/temp');
@@ -10,6 +12,14 @@ function createApp({ port = 14780, allowedHosts } = {}) {
     app.use(express.json());
     app.use('/api/settings', require('./routes/settings'));
     app.use('/api/upload', require('./routes/upload'));
+    app.get('/api/adapters', (req,res) => {
+        res.set('Cache-Control','no-store').json({adapters:listAdapters()});
+    });
+    app.get('/api/submission-context', (req,res) => {
+        res.set('Cache-Control','no-store');
+        try { res.json(submissionContext(loadSettings())); }
+        catch { res.status(400).json({error:'Destination setup is incomplete',error_code:'settings_incomplete'}); }
+    });
     app.get('/api/health', (req, res) => {
         res.json({ application: 'PT-Done', status: 'ok' });
     });

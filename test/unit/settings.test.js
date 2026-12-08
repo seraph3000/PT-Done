@@ -12,6 +12,8 @@ test('settings defaults, round-trip persistence and no leftover temporary file',
     t.after(() => fs.rm(root, { recursive: true, force: true }));
     await fs.mkdir(path.join(root, 'core'));
     await fs.copyFile(path.join(ROOT, 'core', 'settings.js'), path.join(root, 'core', 'settings.js'));
+    await fs.cp(path.join(ROOT, 'adapters'), path.join(root, 'adapters'), {recursive:true});
+    await fs.copyFile(path.join(ROOT, 'core', 'adapter-contract.js'), path.join(root, 'core', 'adapter-contract.js'));
     const { defaultSettings, loadSettings, saveSettings } = require(path.join(root, 'core', 'settings.js'));
     const defaults = defaultSettings();
     assert.deepEqual(loadSettings(), defaults);

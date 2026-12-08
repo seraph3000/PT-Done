@@ -1,283 +1,103 @@
 'use strict';
-
 const $ = id => document.getElementById(id);
-const ui = {
-    form: $('settings-form'),
-    project: $('project'),
-    tracker: $('tracker'),
-    prefix: $('prefix'),
-    example: $('title-example'),
-    connection: $('connection-settings'),
-    url: $('url'),
-    key: $('api-key'),
-    keyHint: $('key-hint'),
-    maxSize: $('max-size'),
-    refresh: $('refresh-button'),
-    save: $('save-button'),
-    message: $('message')
-};
-
-let t = key => key;
-let initialized = false;
-let busy = false;
-let listReady = false;
-let projectReady = false;
-
-function message(text, type = 'error') {
-    ui.message.textContent = text;
-    ui.message.className = type;
-    ui.message.hidden = false;
+const ui = { form:$('settings-form'), adapter:$('adapter'), prefix:$('prefix'), maxSize:$('max-size'), example:$('title-example'), connection:$('connection-settings'), refresh:$('refresh-button'), save:$('save-button'), message:$('message') };
+let translate = k => k, definition, settings, catalog, controls = new Map(), busy = false, initialized = false, generation = 0;
+const t = (key, params) => translate(key,params,definition?.translations);
+function label(o, fallback = '') { const v = o.labelKey ? t(o.labelKey) : ''; return v && v !== o.labelKey ? v : o.label || fallback; }
+function message(value, type = 'error') { ui.message.textContent = value; ui.message.className = type; ui.message.hidden = false; }
+function clearMessage() { ui.message.hidden = true; ui.message.textContent = ''; }
+function node(tag, cls, value) { const n = document.createElement(tag); if (cls) n.className = cls; if (value !== undefined) n.textContent = value; return n; }
+function savedConfig() { return settings.adapters[definition.id] || {}; }
+function value(c) { return c.f.type === 'boolean' ? c.el.checked : c.f.type === 'multiselect' ? [...c.el.selectedOptions].map(o => o.value) : c.el.value; }
+function setValue(c,v) { if (c.f.type === 'boolean') c.el.checked = v === true; else if (c.f.type === 'multiselect') { const wanted = new Set(Array.isArray(v) ? v.map(String) : []); for (const o of c.el.options) o.selected = wanted.has(o.value); } else c.el.value = v == null ? '' : String(v); }
+function hasValue(c) { const v = value(c); return c.f.type === 'password' ? !!v || c.saved : c.f.type === 'boolean' ? true : Array.isArray(v) ? v.length > 0 : !!v; }
+function ready(c) { return c.f.dependsOn.every(k => { const p = controls.get(k); return p && hasValue(p) && (p.f.optionsSource !== 'remote' || p.loaded) && ready(p); }); }
+function input() { const result = {}; for (const [key,c] of controls) { const v = value(c); if (ready(c) && (c.f.type !== 'select' || v !== '' || !c.f.required)) result[key] = v; } return result; }
+function update() {
+    const locked = busy || !initialized;
+    for (const c of controls.values()) c.el.disabled = locked || !ready(c) || (c.f.optionsSource === 'remote' && !c.loaded);
+    for (const el of [ui.adapter,ui.prefix,ui.maxSize]) el.disabled = locked;
+    ui.refresh.hidden = !definition?.checkConnection && !definition?.fields.some(f => f.optionsSource === 'remote');
+    ui.refresh.disabled = locked || [...controls.values()].some(c => c.f.group === 'connection' && c.f.required && !hasValue(c) && c.f.optionsSource !== 'remote');
+    ui.save.disabled = locked || [...controls.values()].some(c => c.f.required && (!hasValue(c) || !ready(c) || c.f.optionsSource === 'remote' && !c.loaded));
 }
-
-function clearMessage() {
-    ui.message.hidden = true;
-    ui.message.textContent = '';
-}
-
-function updateButtons() {
-    const locked = !initialized || busy;
-    ui.url.disabled = locked;
-    ui.key.disabled = locked;
-    ui.prefix.disabled = locked;
-    ui.maxSize.disabled = locked;
-    ui.refresh.disabled = locked;
-    ui.project.disabled = locked || !listReady;
-    ui.tracker.disabled = locked || !projectReady;
-    ui.save.disabled = locked || !projectReady || !ui.tracker.value;
-}
-
-function setBusy(value) {
-    busy = value;
-    updateButtons();
-}
-
-function titleExample() {
-    const now = new Date();
-    const pad = n => String(n).padStart(2, '0');
-    const date = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
-    const time = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-    ui.example.textContent = t('title_example', { title: [ui.prefix.value, `${date}_${time}`].filter(Boolean).join('_') });
-}
-
-function resetSelect(select, label) {
-    select.replaceChildren(new Option(label, ''));
-}
-
-function resetProjects() {
-    listReady = false;
-    projectReady = false;
-    resetSelect(ui.project, t('refresh_required'));
-    resetSelect(ui.tracker, t('select_project'));
-    updateButtons();
-}
-
-function connectionInput() {
-    return { url: ui.url.value.trim(), api_key: ui.key.value.trim() };
-}
-
-async function api(endpoint = '', method = 'GET', body) {
-    let response;
-    try {
-        response = await fetch(`./api/settings${endpoint}`, {
-            method,
-            cache: 'no-store',
-            headers: { 'X-PT-Done': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-            ...(body === undefined ? {} : {
-                body: JSON.stringify(body)
-            })
-        });
-    } catch {
-        throw new Error(t('network_error'));
-    }
-    const data = await response.json().catch(() => null);
-    if (!response.ok || !data) {
-        throw new Error(data?.error_code ? t(data.error_code) : t('settings_api_error', { status: response.status }));
-    }
+function titleExample() { const d = new Date(), pad = n => String(n).padStart(2,'0'); const date = `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`; ui.example.textContent = t('title_example',{title:[ui.prefix.value,date].filter(Boolean).join('_')}); }
+async function api(path, method='GET', body) {
+    let r; try { r = await fetch(`./api/${path}`,{method,cache:'no-store',headers:{'X-PT-Done':'1',...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})}); } catch { throw new Error(t('network_error')); }
+    const data = await r.json().catch(()=>null);
+    if (!r.ok || !data) { const k = data?.error_code, v = k ? t(k) : ''; throw new Error(v && v !== k ? v : t('settings_api_error',{status:r.status})); }
     return data;
 }
-
-// Redmineのparent.idから階層を構成。親が見えない場合はルート扱い。
-function hierarchicalProjects(projects) {
-    const ids = new Set(projects.map(p => String(p.id)));
-    const children = new Map();
-    for (const project of projects) {
-        const parent = String(project.parent?.id ?? '');
-        const key = ids.has(parent) && parent !== String(project.id) ? parent : '';
-        if (!children.has(key)) children.set(key, []);
-        children.get(key).push(project);
-    }
-    const seen = new Set();
-    const output = [];
-    function visit(project, depth) {
-        const id = String(project.id);
-        if (seen.has(id)) return;
-        seen.add(id);
-        output.push({ project, depth });
-        for (const child of children.get(id) || []) visit(child, depth + 1);
-    }
-    for (const project of children.get('') || []) visit(project, 0);
-    for (const project of projects) visit(project, 0);
-    return output;
+function orderedOptions(items) {
+    const ids = new Set(items.map(o=>o.value)), children = new Map(), seen = new Set(), out=[];
+    for (const o of items) { const parent = ids.has(o.parentValue) && o.parentValue!==o.value ? o.parentValue : ''; if (!children.has(parent)) children.set(parent,[]); children.get(parent).push(o); }
+    function visit(root) { const stack=[[root,0]]; while(stack.length) { const [o,depth]=stack.pop(); if(seen.has(o.value)) continue; seen.add(o.value); out.push([o,depth]); for(const x of [...(children.get(o.value)||[])].reverse()) stack.push([x,depth+1]); } }
+    for(const o of children.get('')||[]) visit(o); for(const o of items) visit(o); return out;
 }
-
-async function loadProjectOptions(projectId, preferredTracker = '') {
-    projectReady = false;
-    resetSelect(ui.tracker, t('select_tracker'));
-    if (!projectId) return;
-
-    const result = await api('/project-options', 'POST', {
-        ...connectionInput(),
-        project_id: Number(projectId)
-    });
-    const trackers = result.trackers || [];
-    for (const tracker of trackers) {
-        ui.tracker.add(new Option(tracker.name, String(tracker.id)));
-    }
-    if (trackers.some(t => String(t.id) === String(preferredTracker))) {
-        ui.tracker.value = String(preferredTracker);
-    } else if (trackers.length === 1) {
-        ui.tracker.value = String(trackers[0].id);
-    }
-    projectReady = trackers.length > 0;
-    if (!projectReady) {
-        message(t('no_trackers'));
-    }
+function fill(c,items,preferred) {
+    c.el.replaceChildren();
+    if(c.f.type==='select') c.el.add(new Option(t('select_option'),''));
+    for(const [o,depth] of orderedOptions(items)) c.el.add(new Option(`${'　'.repeat(Math.min(depth,30))}${label(o,o.label)}`,o.value));
+    c.loaded = true; setValue(c,preferred);
+    if(c.f.type==='select' && !c.el.value && items.length===1 && c.f.required) c.el.value=items[0].value;
 }
-
-async function loadProjects(preferredProject = '', preferredTracker = '') {
-    resetProjects();
-    const result = await api('/projects', 'POST', connectionInput());
-    const projects = result.projects || [];
-    resetSelect(ui.project, t('select_project'));
-    for (const { project, depth } of hierarchicalProjects(projects)) {
-        ui.project.add(new Option(`${'　'.repeat(depth)}${project.name}`, String(project.id)));
+function invalidate(key) {
+    const affected = new Set([key]);
+    for(const [k,c] of controls) if(c.f.dependsOn.some(dep=>affected.has(dep))) {
+        affected.add(k);
+        if(c.f.type==='password') { c.saved=false; setValue(c,''); c.hint.textContent=t('credential_required'); }
+        else if(c.f.optionsSource==='remote') { c.el.replaceChildren(); c.loaded=false; }
+        else setValue(c,c.f.type==='multiselect'?[]:c.f.type==='boolean'?false:'');
     }
-    listReady = projects.length > 0;
-    if (!listReady) {
-        message(t('no_projects'));
-        return;
+    affected.delete(key);
+    return affected;
+}
+function render(id) {
+    generation++; definition=catalog.find(a=>a.id===id); controls=new Map();
+    $('connection-fields').replaceChildren(); $('destination-fields').replaceChildren();
+    const cfg=savedConfig();
+    for(const f of definition.fields) {
+        const group=node('div','field'), fieldId=`field-${f.key}`, lab=node('label','',label(f,f.key)); lab.htmlFor=fieldId;
+        const select=['select','multiselect'].includes(f.type), el=node(select?'select':'input'); el.id=fieldId;
+        if(select) el.multiple=f.type==='multiselect'; else { el.type=f.type==='boolean'?'checkbox':f.type; el.autocomplete=f.type==='password'?'new-password':'off'; if(f.maxLength) el.maxLength=f.maxLength; }
+        group.append(lab,el);
+        const c={f,el,loaded:f.optionsSource!=='remote',saved:f.type==='password'&&cfg[f.presenceKey]===true}; controls.set(f.key,c);
+        if(f.type==='password') { c.hint=node('div','help',t(c.saved?'credential_saved':'credential_required')); group.append(c.hint); }
+        if(f.helpKey||f.help) { const translated=f.helpKey?t(f.helpKey):''; group.append(node('div','help',translated&&translated!==f.helpKey?translated:f.help||'')); }
+        if(f.optionsSource==='static') fill(c,f.options,cfg[f.key]); else if(f.optionsSource!=='remote' && f.type!=='password') setValue(c,cfg[f.key]);
+        const event=select||f.type==='boolean'?'change':'input';
+        el.addEventListener(event,()=>{ if(busy)return; clearMessage(); const affected=invalidate(f.key); update(); if ((select || f.type === 'boolean') && affected.size) run(()=>loadRemote({},affected,false));
+            else if ([...affected].some(k => controls.get(k).f.optionsSource === 'remote')) ui.connection.open = true; });
+        $(f.group==='connection'?'connection-fields':'destination-fields').append(group);
     }
-    if (projects.some(p => String(p.id) === String(preferredProject))) {
-        ui.project.value = String(preferredProject);
-        await loadProjectOptions(ui.project.value, preferredTracker);
-    } else if (projects.length === 1) {
-        ui.project.value = String(projects[0].id);
-        await loadProjectOptions(ui.project.value);
+    ui.connection.open=[...controls.values()].some(c=>c.f.group==='connection'&&c.f.required&&!hasValue(c)); update();
+}
+async function loadRemote(preferred={}, subset=null, check=true) {
+    const id=definition.id, stamp=generation;
+    const requestInput=()=>({adapter:id,input:input()});
+    if(check&&definition.checkConnection) await api('settings/check-connection','POST',requestInput());
+    if(stamp!==generation)return;
+    for(const [key,c] of controls) {
+        if(c.f.optionsSource!=='remote'||subset&&!subset.has(key)||!ready(c))continue;
+        const response=await api('settings/field-options','POST',{...requestInput(),field:key});
+        if(stamp!==generation)return;
+        fill(c,response.options,preferred[key]);
     }
 }
-
-async function initialize() {
-    setBusy(true);
-    try {
-        const settings = await api();
-        const config = settings.adapters.redmine;
-        ui.url.value = config.url || '';
-        ui.prefix.value = settings.common.prefix || '';
-        ui.maxSize.value = settings.upload.max_file_size_mb;
-        ui.keyHint.textContent = config.api_key_set
-            ? t('key_saved')
-            : t('key_required');
-        titleExample();
-        initialized = true;
-        if (config.url && config.api_key_set) {
-            await loadProjects(config.project_id, config.tracker_id);
-        } else {
-            resetProjects();
-            ui.connection.open = true;
-        }
-    } catch (error) {
-        message(error.message);
-        ui.connection.open = true;
-    } finally {
-        setBusy(false);
-    }
-}
-
-ui.refresh.addEventListener('click', async () => {
-    const preferredProject = ui.project.value;
-    const preferredTracker = ui.tracker.value;
-    clearMessage();
-    setBusy(true);
-    try {
-        await loadProjects(preferredProject, preferredTracker);
-    } catch (error) {
-        message(error.message);
-    } finally {
-        setBusy(false);
-    }
+async function run(action) { if(busy)return; busy=true; update(); try{await action();}catch(e){message(e.message); ui.connection.open=true;}finally{busy=false;update();} }
+ui.adapter.addEventListener('change',()=>{ if(busy)return;clearMessage();render(ui.adapter.value); const cfg=savedConfig(); if(!ui.connection.open)run(()=>loadRemote(cfg)); });
+ui.refresh.addEventListener('click',()=>{ clearMessage(); const preferred=input(); run(async()=>{ for(const c of controls.values()) if(c.f.optionsSource==='remote'){c.el.replaceChildren();c.loaded=false;} await loadRemote(preferred); message(t('connection_ok'),'success'); }); });
+ui.prefix.addEventListener('input',titleExample);
+ui.form.addEventListener('submit',event=>{
+    event.preventDefault(); if(busy||ui.save.disabled)return;
+    const max=Number(ui.maxSize.value); if(!Number.isFinite(max)||max<=0||max>1024){message(t('invalid_max_size'));return;}
+    if(ui.prefix.value.length>239||/[\p{Cc}\p{Cf}]/u.test(ui.prefix.value)){message(t('invalid_prefix'));return;}
+    const body={adapter:definition.id,common:{prefix:ui.prefix.value},upload:{max_file_size_mb:max},adapters:{[definition.id]:input()}};
+    run(async()=>{ui.save.textContent=t('saving');try{await api('settings','PUT',body);message(t('saved'),'success');window.location.assign('./');}finally{ui.save.textContent=t('save');}});
 });
-
-ui.project.addEventListener('change', async () => {
-    clearMessage();
-    setBusy(true);
-    try {
-        await loadProjectOptions(ui.project.value);
-    } catch (error) {
-        message(error.message);
-    } finally {
-        setBusy(false);
-    }
-});
-
-ui.tracker.addEventListener('change', updateButtons);
-ui.prefix.addEventListener('input', titleExample);
-
-// 接続先・キーが変更された場合、旧接続先の一覧を使わせない。
-for (const input of [ui.url, ui.key]) {
-    input.addEventListener('input', () => {
-        resetProjects();
-        clearMessage();
-    });
-}
-
-ui.form.addEventListener('submit', async event => {
-    event.preventDefault();
-    if (busy || !projectReady || !ui.tracker.value) return;
-    clearMessage();
-    const maxSize = Number(ui.maxSize.value);
-    if (!Number.isFinite(maxSize) || maxSize <= 0 || maxSize > 1024) {
-        ui.connection.open = true;
-        message(t('invalid_max_size'));
-        ui.maxSize.focus();
-        return;
-    }
-    if (ui.prefix.value.length > 239 || /[\p{Cc}\p{Cf}]/u.test(ui.prefix.value)) {
-        message(t('invalid_prefix'));
-        ui.prefix.focus();
-        return;
-    }
-    const body = {
-        adapter: 'redmine',
-        common: { prefix: ui.prefix.value },
-        upload: { max_file_size_mb: maxSize },
-        adapters: { redmine: {
-            ...connectionInput(),
-            project_id: Number(ui.project.value),
-            tracker_id: Number(ui.tracker.value)
-        } }
-    };
-    setBusy(true);
-    ui.save.textContent = t('saving');
-    let saved = false;
-    try {
-        await api('', 'PUT', body);
-        saved = true;
-        ui.key.value = '';
-        message(t('saved'), 'success');
-        window.location.assign('./');
-    } catch (error) {
-        message(error.message);
-    } finally {
-        if (!saved) {
-            ui.save.textContent = t('save');
-            setBusy(false);
-        }
-    }
-});
-
-PTDLanguage.initialize().then(language => {
-    t = language.t;
-    return initialize();
-}).catch(() => {
-    message('Could not load language resources.');
-});
+PTDLanguage.initialize().then(language=>{translate=language.t;return run(async()=>{
+    const [a,s]=await Promise.all([api('adapters'),api('settings')]); catalog=a.adapters; settings=s;
+    for(const d of catalog)ui.adapter.add(new Option(d.name,d.id)); ui.adapter.value=settings.adapter; if(!ui.adapter.value)throw new Error(t('unsupported_destination'));
+    ui.prefix.value=settings.common.prefix||'';ui.maxSize.value=settings.upload.max_file_size_mb;titleExample();initialized=true;
+    render(ui.adapter.value); if(!ui.connection.open)await loadRemote(savedConfig());
+});}).catch(()=>message('Could not load language resources.'));
