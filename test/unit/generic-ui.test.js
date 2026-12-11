@@ -116,3 +116,69 @@ test('unchanged shared settings UI builds WordPress fields, loads tags and saves
     b.eval("setValue(controls.get('tags'),['5','6'])");b.$('settings-form').fire('submit');await until(()=>!b.eval('busy'));
     assert.equal(saved.adapter,'wordpress');assert.deepEqual(saved.adapters.wordpress,{url:'https://example.test/blog',username:'fixture-user',application_password:'fixture-password',post_status:'draft',tags:['5','6'],include_gps:false});assert.deepEqual(b.nav,['./']);
 });
+
+// The saved values are not the same as an explicit empty selection.
+function wordpressRemoteBrowser(failInitially = false) {
+    const settings=publicSettings({...stored,adapter:'wordpress',adapters:{...stored.adapters,wordpress:{url:'https://example.test/blog',username:'fixture-user',application_password:'fixture-password',post_status:'draft',tags:[5],blog_name:'Fixture blog'}}});
+    const state={failOptions:failInitially,puts:[]};
+    const b=browser('settings.js',async(url,opts)=>{
+        const body=opts.body&&JSON.parse(opts.body);
+        if(url.endsWith('/adapters'))return reply(catalog);
+        if(url.endsWith('/check-connection'))return reply({success:true});
+        if(url.endsWith('/field-options')){
+            assert.equal(body.field,'tags');
+            assert.equal(Object.hasOwn(body.input,'tags'),false);
+            return state.failOptions?reply({error_code:'settings_failed'},502):reply({options:[{value:'5',label:'Photo'},{value:'6',label:'Trip'}]});
+        }
+        if(opts.method==='PUT'){state.puts.push(body);return reply(settings);}
+        return reply(settings);
+    });
+    return {b,state};
+}
+
+test('failed optional remote options block saving; retry restores saved tags and explicit clearing is allowed',async()=>{
+    const {b,state}=wordpressRemoteBrowser(true);
+    await until(()=>!b.eval('busy')&&b.eval('initialized'));
+    assert.equal(b.eval("controls.get('tags').loaded"),false);
+    assert.equal(b.eval("controls.get('tags').el.disabled"),true);
+    assert.equal(b.$('save-button').disabled,true);
+    assert.equal(b.eval("Object.hasOwn(input(),'tags')"),false);
+    b.$('settings-form').fire('submit');assert.equal(state.puts.length,0);
+    state.failOptions=false;
+    b.$('refresh-button').fire('click');await until(()=>!b.eval('busy'));
+    assert.equal(b.eval("value(controls.get('tags')).join(',')"),'5');
+    assert.equal(b.$('save-button').disabled,false);
+    b.eval("setValue(controls.get('tags'),[])");
+    b.$('settings-form').fire('submit');await until(()=>!b.eval('busy'));
+    assert.deepEqual(state.puts[0].adapters.wordpress.tags,[]);
+});
+
+test('failed refresh preserves unsaved remote selections for retry',async()=>{
+    const {b,state}=wordpressRemoteBrowser();
+    await until(()=>!b.eval('busy')&&b.eval('initialized'));
+    b.eval("setValue(controls.get('tags'),['6'])");
+    state.failOptions=true;
+    b.$('refresh-button').fire('click');await until(()=>!b.eval('busy'));
+    assert.equal(b.$('save-button').disabled,true);
+    assert.equal(b.eval("Object.hasOwn(input(),'tags')"),false);
+    b.$('settings-form').fire('submit');assert.equal(state.puts.length,0);
+    state.failOptions=false;
+    b.$('refresh-button').fire('click');await until(()=>!b.eval('busy'));
+    assert.equal(b.eval("value(controls.get('tags')).join(',')"),'6');
+    b.$('settings-form').fire('submit');await until(()=>!b.eval('busy'));
+    assert.deepEqual(state.puts[0].adapters.wordpress.tags,['6']);
+});
+
+test('changing a dependency discards pending remote selections even after a failed refresh',async()=>{
+    const {b,state}=wordpressRemoteBrowser(true);
+    await until(()=>!b.eval('busy')&&b.eval('initialized'));
+    b.eval("controls.get('url').el.value='https://other.test/blog'; controls.get('url').el.fire('input'); controls.get('application_password').el.value='new-password'; controls.get('application_password').el.fire('input')");
+    assert.equal(b.$('save-button').disabled,true);
+    state.failOptions=false;
+    b.$('refresh-button').fire('click');await until(()=>!b.eval('busy'));
+    assert.equal(b.eval("controls.get('tags').loaded"),true);
+    assert.equal(b.eval("value(controls.get('tags')).length"),0);
+    assert.equal(b.$('save-button').disabled,false);
+    b.$('settings-form').fire('submit');await until(()=>!b.eval('busy'));
+    assert.deepEqual(state.puts[0].adapters.wordpress.tags,[]);
+});

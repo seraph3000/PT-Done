@@ -34,7 +34,7 @@ Use either destination independently, or configure both and switch in Settings. 
 - Extract available Exif data into the description. GPS text is off by default and can be enabled per adapter; when enabled, report the coordinates or that no GPS information is available. No manual metadata entry or browser geolocation is required.
 - Preserve the original image without compression, resizing, or format conversion.
 - Configure destination credentials and options, the shared title prefix, and maximum file size through Settings.
-- Automatically select the interface language from browser preferences. The initial resources cover English, Japanese, Simplified Chinese, Traditional Chinese, and Korean, with English as the fallback.
+- Automatically select the interface language from browser preferences. The interface supports English, Japanese, Simplified Chinese, Traditional Chinese, and Korean, with English as the fallback.
 
 Supported upload formats: JPEG (`.jpg`, `.jpeg`), PNG, WebP, HEIC, HEIF, and AVIF. The default size limit is 50 MB per photo (1 MB = 1,048,576 bytes). Adjust it to your server and destination upload limits. Image previews, metadata extraction, and attachment acceptance may vary by format, browser, and destination configuration.
 
@@ -117,11 +117,11 @@ npm run test:unit
 npm run test:integration
 ```
 
-The test suite contains 78 cases. It uses Node.js's built-in test runner, synthetic image fixtures, and local mock Redmine and WordPress servers. No real destination, personal photos, credentials, or additional test library is needed. Expected error messages in the failure-path tests are normal.
+The test suite contains 82 cases (78 existing cases and four additional regression cases). It uses Node.js's built-in test runner, synthetic image fixtures, and local mock Redmine and WordPress servers. No real destination, personal photos, credentials, or additional test library is needed. Expected error messages in the failure-path tests are normal.
 
 During v1.0.0 pre-release verification, all 47 tests passed on Windows (including a clean checkout) and AlmaLinux 9. Live JPEG submissions from both a PC and a smartphone were also verified against Redmine 7.0. Mock tests cover the other supported upload formats, but do not establish compatibility with every browser or Redmine installation.
 
-For the Edition 2 revision 3 adapter implementation, all 78 tests passed on AlmaLinux 9. Live photo submissions to Redmine and WordPress, WordPress draft creation, and adapter switching, saving and category retrieval on the deployed instance were verified. Live publication mode and every WordPress environment or image format have not been verified.
+Immediately after adding WordPress in Edition 2 revision 3, all 78 tests passed on AlmaLinux 9. After fixes for failed remote option retrieval, retries, prerequisite changes, and Redmine pagination, the 25 relevant unit tests (including four new cases) passed on Node.js 22.16.0. A full rerun of all 82 cases remains unverified. Live photo submissions to Redmine and WordPress, WordPress draft creation, and adapter switching, saving and category retrieval on the deployed instance were verified. Live publication mode and every WordPress environment or image format have not been verified.
 
 ## Contributing
 

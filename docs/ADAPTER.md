@@ -25,7 +25,7 @@ PT-Done is a shared frontend and dedicated photo submission foundation. Redmine 
 
 ## 2. File layout and responsibilities
 
-Proposed layout: one directory per adapter, with `index.js` as its entry point.
+Implemented layout: one directory per adapter, with `index.js` as its entry point.
 
 ```text
 PT-Done/
@@ -141,7 +141,7 @@ Only after `prepareSettings()` succeeds does shared code atomically persist the 
 | `presenceKey` | Required boolean presence flag name for `password` fields |
 | `optionsSource` | Required for selection fields: `static` or `remote` |
 | `options` | Required for `static` selection fields |
-| `dependsOn` | Array of prerequisite field keys; omitted means no dependencies |
+| `dependsOn` | Array of prerequisite field keys; each prerequisite must precede the dependent field in `fields` declaration order. Omitted means no dependencies |
 
 Implement only allowlisted types. Do not accept arbitrary HTML, CSS, JavaScript, or API URLs in definitions. At registration validate keys, translations, types, options, and dependencies; reject duplicates, unknown types, missing references, cycles, and unsafe property names. No adapter translation files are required (Section 8). Render `boolean` as a checkbox and accept only JSON booleans; unchecked `false` is a valid value.
 
@@ -165,7 +165,7 @@ Retrieve dynamic choices through `getFieldOptions(fieldKey, input)`. Accept only
 1. Load registered adapters and public settings. Initially select the saved active adapter.
 2. Generate adapter-specific fields from its definition. Never restore secret values; show only whether they are stored.
 3. Show common settings (subject prefix, maximum attachment size) separately from adapter-specific fields.
-4. Where defined, check the connection using current inputs and retrieve required remote options.
+4. Where defined, check the connection using current inputs and retrieve remote options whose prerequisites are satisfied. Disable saving while any such remote field is unloaded, whether required or optional. Omit unloaded fields from requests; distinguish them from loaded fields with an explicitly empty selection. Retain saved or edited selections across retries under unchanged prerequisites, restoring only values still available after successful retrieval. Discard pending selections when prerequisites change.
 5. When a prerequisite changes, invalidate transitive dependent values and options. Handle secret inputs and saved-secret presence correctly when the destination changes. Restore previous values only if still present in refreshed choices. Discard asynchronous responses that no longer match the selected adapter and inputs.
 6. On save, send common settings and selected adapter inputs for server validation. If saving fails, preserve the previously active adapter and stored settings.
 
@@ -348,7 +348,7 @@ Additional verification:
 - Review the second adapter’s change set and verify that no service-specific changes are required outside its directory, registry entry, and necessary tests and documentation.
 - Run automated tests on Windows and AlmaLinux, and real-browser checks of CSP, settings, photo submission, and proxy access.
 
-After adding WordPress to revision 3, all 78 automated tests passed on AlmaLinux 9. Live Redmine and WordPress photo submissions, WordPress draft creation, and adapter switching, saving, and category retrieval on the deployment were verified. Live publication mode and all image formats have not been verified; distinguish live checks from mock coverage.
+Immediately after adding WordPress to revision 3, all 78 automated tests passed on AlmaLinux 9. Four regression cases were subsequently added for failed remote option retrieval, retries, prerequisite changes, and incomplete Redmine pagination, bringing the suite to 82 cases. The 25 relevant unit tests, including the four new cases, passed on Node.js 22.16.0. A full rerun of all 82 cases after these fixes remains unverified. Live Redmine and WordPress photo submissions, WordPress draft creation, and adapter switching, saving, and category retrieval on the deployment were verified. Live publication mode and all image formats have not been verified; distinguish live checks from mock coverage.
 
 ## 11. v1.0.1 compatibility and exclusions
 

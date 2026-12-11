@@ -77,3 +77,20 @@ test('security middleware accepts explicitly configured exact Host and ignores f
         if (!accepted) assert.equal(status, 421);
     }
 });
+
+test('Redmine pagination rejects incomplete or inconsistent totals but accepts an empty collection', async () => {
+    const r = new Redmine({ url: 'https://example.test', api_key: 'dummy' });
+    r.request = async () => ({ projects: [], total_count: 0, offset: 0 });
+    assert.deepEqual(await r.getProjects(), []);
+    for (const pages of [
+        [{ projects: [], total_count: 2, offset: 0 }],
+        [{ projects: [{ id: 1 }], total_count: 2, offset: 0 }, { projects: [], total_count: 2, offset: 1 }],
+        [{ projects: [{ id: 1 }], total_count: 2, offset: 0 }, { projects: [], total_count: 1, offset: 1 }],
+        [{ projects: [{ id: 1 }], total_count: 2, offset: 0 }, { projects: [{ id: 2 }, { id: 3 }], total_count: 2, offset: 1 }],
+        [{ projects: [{ id: 1 }], total_count: 2, offset: 0 }, { projects: [{ id: 2 }], total_count: 3, offset: 1 }]
+    ]) {
+        let n = 0;
+        r.request = async () => pages[n++];
+        await assert.rejects(r.getProjects(), /Invalid Redmine pagination/);
+    }
+});

@@ -12,14 +12,14 @@ function value(c) { return c.f.type === 'boolean' ? c.el.checked : c.f.type === 
 function setValue(c,v) { if (c.f.type === 'boolean') c.el.checked = v === true; else if (c.f.type === 'multiselect') { const wanted = new Set(Array.isArray(v) ? v.map(String) : []); for (const o of c.el.options) o.selected = wanted.has(o.value); } else c.el.value = v == null ? '' : String(v); }
 function hasValue(c) { const v = value(c); return c.f.type === 'password' ? !!v || c.saved : c.f.type === 'boolean' ? true : Array.isArray(v) ? v.length > 0 : !!v; }
 function ready(c) { return c.f.dependsOn.every(k => { const p = controls.get(k); return p && hasValue(p) && (p.f.optionsSource !== 'remote' || p.loaded) && ready(p); }); }
-function input() { const result = {}; for (const [key,c] of controls) { const v = value(c); if (ready(c) && (c.f.type !== 'select' || v !== '' || !c.f.required)) result[key] = v; } return result; }
+function input() { const result = {}; for (const [key,c] of controls) { const v = value(c); if (ready(c) && (c.f.optionsSource !== 'remote' || c.loaded) && (c.f.type !== 'select' || v !== '' || !c.f.required)) result[key] = v; } return result; }
 function update() {
     const locked = busy || !initialized;
     for (const c of controls.values()) c.el.disabled = locked || !ready(c) || (c.f.optionsSource === 'remote' && !c.loaded);
     for (const el of [ui.adapter,ui.prefix,ui.maxSize]) el.disabled = locked;
     ui.refresh.hidden = !definition?.checkConnection && !definition?.fields.some(f => f.optionsSource === 'remote');
     ui.refresh.disabled = locked || [...controls.values()].some(c => c.f.group === 'connection' && c.f.required && !hasValue(c) && c.f.optionsSource !== 'remote');
-    ui.save.disabled = locked || [...controls.values()].some(c => c.f.required && (!hasValue(c) || !ready(c) || c.f.optionsSource === 'remote' && !c.loaded));
+    ui.save.disabled = locked || [...controls.values()].some(c => (c.f.required && (!hasValue(c) || !ready(c))) || (c.f.optionsSource === 'remote' && ready(c) && !c.loaded));
 }
 function titleExample() { const d = new Date(), pad = n => String(n).padStart(2,'0'); const date = `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`; ui.example.textContent = t('title_example',{title:[ui.prefix.value,date].filter(Boolean).join('_')}); }
 async function api(path, method='GET', body) {
@@ -46,7 +46,7 @@ function invalidate(key) {
     for(const [k,c] of controls) if(c.f.dependsOn.some(dep=>affected.has(dep))) {
         affected.add(k);
         if(c.f.type==='password') { c.saved=false; setValue(c,''); c.hint.textContent=t('credential_required'); }
-        else if(c.f.optionsSource==='remote') { c.el.replaceChildren(); c.loaded=false; }
+        else if(c.f.optionsSource==='remote') { c.el.replaceChildren(); c.loaded=false; c.preferred=undefined; }
         else setValue(c,c.f.type==='multiselect'?[]:c.f.type==='boolean'?false:'');
     }
     affected.delete(key);
@@ -61,18 +61,18 @@ function render(id) {
         const select=['select','multiselect'].includes(f.type), el=node(select?'select':'input'); el.id=fieldId;
         if(select) el.multiple=f.type==='multiselect'; else { el.type=f.type==='boolean'?'checkbox':f.type; el.autocomplete=f.type==='password'?'new-password':'off'; if(f.maxLength) el.maxLength=f.maxLength; }
         group.append(lab,el);
-        const c={f,el,loaded:f.optionsSource!=='remote',saved:f.type==='password'&&cfg[f.presenceKey]===true}; controls.set(f.key,c);
+        const c={f,el,loaded:f.optionsSource!=='remote',saved:f.type==='password'&&cfg[f.presenceKey]===true,preferred:f.optionsSource==='remote'?cfg[f.key]:undefined}; controls.set(f.key,c);
         if(f.type==='password') { c.hint=node('div','help',t(c.saved?'credential_saved':'credential_required')); group.append(c.hint); }
         if(f.helpKey||f.help) { const translated=f.helpKey?t(f.helpKey):''; group.append(node('div','help',translated&&translated!==f.helpKey?translated:f.help||'')); }
         if(f.optionsSource==='static') fill(c,f.options,cfg[f.key]); else if(f.optionsSource!=='remote' && f.type!=='password') setValue(c,cfg[f.key]);
         const event=select||f.type==='boolean'?'change':'input';
-        el.addEventListener(event,()=>{ if(busy)return; clearMessage(); const affected=invalidate(f.key); update(); if ((select || f.type === 'boolean') && affected.size) run(()=>loadRemote({},affected,false));
+        el.addEventListener(event,()=>{ if(busy)return; clearMessage(); const affected=invalidate(f.key); update(); if ((select || f.type === 'boolean') && affected.size) run(()=>loadRemote(affected,false));
             else if ([...affected].some(k => controls.get(k).f.optionsSource === 'remote')) ui.connection.open = true; });
         $(f.group==='connection'?'connection-fields':'destination-fields').append(group);
     }
     ui.connection.open=[...controls.values()].some(c=>c.f.group==='connection'&&c.f.required&&!hasValue(c)); update();
 }
-async function loadRemote(preferred={}, subset=null, check=true) {
+async function loadRemote(subset=null, check=true) {
     const id=definition.id, stamp=generation;
     const requestInput=()=>({adapter:id,input:input()});
     if(check&&definition.checkConnection) await api('settings/check-connection','POST',requestInput());
@@ -81,12 +81,20 @@ async function loadRemote(preferred={}, subset=null, check=true) {
         if(c.f.optionsSource!=='remote'||subset&&!subset.has(key)||!ready(c))continue;
         const response=await api('settings/field-options','POST',{...requestInput(),field:key});
         if(stamp!==generation)return;
-        fill(c,response.options,preferred[key]);
+        fill(c,response.options,c.preferred);
+        c.preferred=undefined;
     }
 }
 async function run(action) { if(busy)return; busy=true; update(); try{await action();}catch(e){message(e.message); ui.connection.open=true;}finally{busy=false;update();} }
-ui.adapter.addEventListener('change',()=>{ if(busy)return;clearMessage();render(ui.adapter.value); const cfg=savedConfig(); if(!ui.connection.open)run(()=>loadRemote(cfg)); });
-ui.refresh.addEventListener('click',()=>{ clearMessage(); const preferred=input(); run(async()=>{ for(const c of controls.values()) if(c.f.optionsSource==='remote'){c.el.replaceChildren();c.loaded=false;} await loadRemote(preferred); message(t('connection_ok'),'success'); }); });
+ui.adapter.addEventListener('change',()=>{ if(busy)return;clearMessage();render(ui.adapter.value); if(!ui.connection.open)run(()=>loadRemote()); });
+ui.refresh.addEventListener('click',()=>{ clearMessage(); run(async()=>{
+    // Preserve selections for retry, but never submit a remote field before it loads.
+    for(const c of controls.values()) if(c.f.optionsSource==='remote'){
+        if(c.loaded) c.preferred=value(c);
+        c.el.replaceChildren(); c.loaded=false;
+    }
+    await loadRemote(); message(t('connection_ok'),'success');
+}); });
 ui.prefix.addEventListener('input',titleExample);
 ui.form.addEventListener('submit',event=>{
     event.preventDefault(); if(busy||ui.save.disabled)return;
@@ -99,5 +107,5 @@ PTDLanguage.initialize().then(language=>{translate=language.t;return run(async()
     const [a,s]=await Promise.all([api('adapters'),api('settings')]); catalog=a.adapters; settings=s;
     for(const d of catalog)ui.adapter.add(new Option(d.name,d.id)); ui.adapter.value=settings.adapter; if(!ui.adapter.value)throw new Error(t('unsupported_destination'));
     ui.prefix.value=settings.common.prefix||'';ui.maxSize.value=settings.upload.max_file_size_mb;titleExample();initialized=true;
-    render(ui.adapter.value); if(!ui.connection.open)await loadRemote(savedConfig());
+    render(ui.adapter.value); if(!ui.connection.open)await loadRemote();
 });}).catch(()=>message('Could not load language resources.'));

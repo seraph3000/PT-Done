@@ -168,11 +168,12 @@ HOST=127.0.0.1
 PORT=14780
 # ALLOWED_HOSTS=photos.example.net
 # REDMINE_ALLOWED_URLS=https://redmine.example.net/redmine
+# WORDPRESS_ALLOWED_URLS=https://example.net/blog
 ```
 
 Allowed Host values default to the loopback addresses and the listening port. If your proxy preserves the public Host, add the exact forwarded Host (including the port when present) to `ALLOWED_HOSTS`. To pin the destination, set `REDMINE_ALLOWED_URLS` or `WORDPRESS_ALLOWED_URLS` to the corresponding base URL. See [SECURITY.md](SECURITY.md).
 
-Register destination credentials through the browser settings page, not in `.env`. It is stored in `data/data.json`. When migrating existing settings, copy `data.json` securely and set the correct ownership and permissions. Do not publish or commit `data/`, `tmp/`, `.env`, or `node_modules/`.
+Register destination credentials through the browser settings page, not in `.env`. They are stored in `data/data.json`. When migrating existing settings, copy `data.json` securely and set the correct ownership and permissions. Do not publish or commit `data/`, `tmp/`, `.env`, or `node_modules/`.
 
 The runtime account must be able to write to `data/` and `tmp/`. For an unprivileged deployment, use your own account. For a system-wide deployment, configure permissions in section 5.1 before starting the service. To test an unprivileged deployment in the foreground:
 

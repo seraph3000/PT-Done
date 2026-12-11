@@ -62,6 +62,6 @@ This policy does not pin DNS resolutions. Shared HTTP security and access contro
 
 ## Validation
 
-Run `npm test` to exercise existing regression tests, the mock WordPress HTTP server, shared UI mock DOM and integration tests. All 78 tests passed on AlmaLinux 9. Live WordPress authentication, settings saves, photo draft creation and rendering were verified, as were adapter switching, saving and category retrieval on the deployment. Live publication mode, all GPS combinations, all image formats and other WordPress installations remain outside the completed live verification.
+Run `npm test` to exercise existing regression tests, the mock WordPress HTTP server, shared UI mock DOM and integration tests. Immediately after adding WordPress, all 78 tests passed on AlmaLinux 9. The suite now contains 82 cases following shared UI and related fixes; a full rerun remains unverified. Live WordPress authentication, settings saves, photo draft creation and rendering were verified, as were adapter switching, saving and category retrieval on the deployment. Live publication mode, all GPS combinations, all image formats and other WordPress installations remain outside the completed live verification.
 
 Official references: [Authentication](https://developer.wordpress.org/rest-api/using-the-rest-api/authentication/), [Media](https://developer.wordpress.org/rest-api/reference/media/), [Posts](https://developer.wordpress.org/rest-api/reference/posts/), [Pagination](https://developer.wordpress.org/rest-api/using-the-rest-api/pagination/).

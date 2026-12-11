@@ -54,6 +54,7 @@ class RedmineAdapter {
         const projects = [];
         const limit = 100;
         let offset = 0;
+        let totalCount;
 
         const deadline = AbortSignal.timeout(60000);
         const seen = new Set();
@@ -66,9 +67,13 @@ class RedmineAdapter {
 
             if (!Array.isArray(data.projects) || data.projects.length > limit ||
                 !Number.isSafeInteger(data.total_count) || data.total_count < 0 ||
+                (totalCount !== undefined && data.total_count !== totalCount) ||
+                offset + data.projects.length > data.total_count ||
+                (data.projects.length === 0 && offset < data.total_count) ||
                 (data.offset !== undefined && data.offset !== offset)) {
                 throw new Error('Invalid Redmine pagination response');
             }
+            totalCount = data.total_count;
             for (const project of data.projects) {
                 if (!Number.isSafeInteger(project?.id) || seen.has(project.id)) {
                     throw new Error('Invalid or repeated Redmine project');
@@ -78,10 +83,7 @@ class RedmineAdapter {
             projects.push(...data.projects);
             offset += data.projects.length;
 
-            if (
-                data.projects.length === 0 ||
-                offset >= data.total_count
-            ) {
+            if (offset === totalCount) {
                 return projects;
             }
         }

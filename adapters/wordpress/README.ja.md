@@ -62,6 +62,6 @@ WORDPRESS_ALLOWED_URLS=https://example.test/blog
 
 ## 検証
 
-`npm test` で既存テストとWordPress用の模擬HTTPサーバー、共通UIの模擬DOM、結合テストを実行してください。AlmaLinux 9で全78件PASS。実WordPressで認証・設定保存・写真付き下書き記事の作成と表示を確認し、配備後のアダプター切替・保存・カテゴリ取得も確認済みです。公開モード、GPSの全条件、全画像形式、すべてのWordPress環境での実機検証は未完了です。
+`npm test` で既存テストとWordPress用の模擬HTTPサーバー、共通UIの模擬DOM、結合テストを実行してください。WordPress追加直後はAlmaLinux 9で全78件PASS。共通UI等の修正後の自動テストは82件（全件再実行は未確認）。実WordPressで認証・設定保存・写真付き下書き記事の作成と表示を確認し、配備後のアダプター切替・保存・カテゴリ取得も確認済みです。公開モード、GPSの全条件、全画像形式、すべてのWordPress環境での実機検証は未完了です。
 
 公式資料：[Authentication](https://developer.wordpress.org/rest-api/using-the-rest-api/authentication/)、[Media](https://developer.wordpress.org/rest-api/reference/media/)、[Posts](https://developer.wordpress.org/rest-api/reference/posts/)、[Pagination](https://developer.wordpress.org/rest-api/using-the-rest-api/pagination/)。

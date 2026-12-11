@@ -168,6 +168,7 @@ HOST=127.0.0.1
 PORT=14780
 # ALLOWED_HOSTS=photos.example.net
 # REDMINE_ALLOWED_URLS=https://redmine.example.net/redmine
+# WORDPRESS_ALLOWED_URLS=https://example.net/blog
 ```
 
 許可 Host の既定値はループバックアドレスとポートの組み合わせです。プロキシが公開 Host を転送する場合は `ALLOWED_HOSTS` に実際に届く Host（必要ならポートを含む）を追加します。接続先を固定する場合は `REDMINE_ALLOWED_URLS` または `WORDPRESS_ALLOWED_URLS` に対応するベースURLを指定します。詳細は [SECURITY.ja.md](SECURITY.ja.md) を参照してください。
@@ -187,7 +188,7 @@ curl -fsS http://127.0.0.1:14780/api/health
 curl -fsS http://127.0.0.1:14780/api/locales
 ```
 
-ヘルスチェックの期待値：`{"application":"PT-Done","status":"ok"}`。これは起動確認であり 投稿先への接続成功を保証しません。試験起動は Ctrl+C で終了してから常駐化してください。
+ヘルスチェックの期待値：`{"application":"PT-Done","status":"ok"}`。これは起動確認であり、投稿先への接続成功を保証しません。試験起動は Ctrl+C で終了してから常駐化してください。
 
 ## 5. 常駐化
 

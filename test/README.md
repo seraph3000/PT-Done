@@ -11,7 +11,7 @@ npm run test:unit
 npm run test:integration
 ```
 
-The first command runs both suites (78 cases). The last two commands run one suite. Tests return a non-zero
+The first command runs both suites (82 cases: 78 existing cases and four new regression cases). The last two commands run one suite. Tests return a non-zero
 exit code if any assertion fails. The runner lists test files explicitly for
 Windows and Linux compatibility.
 
@@ -80,7 +80,7 @@ converter is needed to run the tests.
 
 ## What remains manual
 
-After adding WordPress to revision 3, all 78 tests passed on AlmaLinux 9. Live Redmine and WordPress photo submissions, WordPress draft creation, and adapter switching, saving and category retrieval on the deployment were verified. Live publication mode and exhaustive format/environment coverage remain unverified.
+Immediately after adding WordPress to revision 3, all 78 tests passed on AlmaLinux 9. Four regression cases were subsequently added for failed remote option retrieval, retries, prerequisite changes, and incomplete Redmine pagination. The 25 relevant unit tests, including the four new cases, passed on Node.js 22.16.0. A full rerun of all 82 cases after these fixes remains unverified. Live Redmine and WordPress photo submissions, WordPress draft creation, and adapter switching, saving and category retrieval on the deployment were verified. Live publication mode and exhaustive format/environment coverage remain unverified.
 
 Browser display and camera capture, real smartphone GPS capture, actual Redmine
 versions, real server configuration, proxy limits, and external access must be
